@@ -54,7 +54,7 @@ The documented fuzz invocation provides at least 60 seconds of mutation time on 
 
 **ID** `01M8HGQKDHFQJ5KR1960Y4Z9RV`
 
-From a clean local index, `monst spec list` shows both hand-written Monst epics and their descendants. `monst spec show` resolves a canonical criterion by both identifiers, and `monst spec search` finds a term from a canonical criterion body. Record the exact commands and results against the checkout revision.
+From a clean local index, `monst spec list` shows the committed Monst epics and their descendants, including M1 and M2. `monst spec show` resolves a canonical criterion by both identifiers, and `monst spec search` finds a term from a canonical criterion body. Record the exact commands and results against the checkout revision.
 
 ### E1.TS3.T3.AC2 Capture repeatable verification
 

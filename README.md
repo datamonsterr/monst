@@ -7,6 +7,15 @@ Monst is a planned self-hosted, Rust-native platform for running coding agents a
 | M0 · Bootstrap | Current checkout | Rust workspace, local checks, agent setup, and architecture and product specs |
 | M1 · Graph core | Planned | Markdown graph, SQLite search, and the spec CLI |
 | M2 · Trace and spec search | Planned | Git and symbol links, task context via MCP, and a read-only spec viewer |
+| M3 · [Spec authoring and planning](specs/E3-spec-authoring-planning/spec.md) | Draft | MonstIn, revision review, and MonstRA planning |
+| M4 · [Coverage and evidence](specs/E4-evidence/spec.md) | Draft | Rust coverage, drift and orphan findings, and spec health |
+| M5 · [Monstrator](specs/E5-monstrator/spec.md) | Draft | Claude workers, worktree scheduling, checkpoints, and the live graph |
+| M6 · [MonstLoop v1](specs/E6-monstloop/spec.md) | Draft | Sealed verification, rule-based arbitration, and a cost baseline |
+| M7 · [Cheap workers](specs/E7-cheap-workers/spec.md) | Draft | Additional harnesses, role-based routing, and the ONNX overseer |
+| M8 · [Remote sessions](specs/E8-remote/spec.md) | Draft | Paired desktop and handset clients, sessions, and notifications |
+| M9 · [Self-optimizing](specs/E9-self-optimizing/spec.md) | Draft | Session improvement, skill selection, and scoped credentials |
+| M10 · [Operations and design](specs/E10-operations-design/spec.md) | Draft | CI, billing, alerts, portfolio, and visual review |
+| M11 · [Infrastructure and cloud](specs/E11-infra-cloud/spec.md) | Draft | Infrastructure plans and stress evidence, hosted graph, and co-editing |
 
 ## Work in this checkout
 
