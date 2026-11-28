@@ -12,7 +12,7 @@ Start this change after the M4 gate passes. Check each item as its canonical acc
 
 ## 3. Live work and session oversight
 
-- [ ] 3.1 E5.TS3.T1 Show live runs and evidence. `01M8HJAB271CD8JB01VPE11VRC`
+- [x] 3.1 E5.TS3.T1 Show live runs and evidence. `01M8HJAB271CD8JB01VPE11VRC`
 
 ## 4. Daemon events and plugin boundary
 
@@ -23,4 +23,16 @@ Start this change after the M4 gate passes. Check each item as its canonical acc
 
 - [ ] 5.1 E5.TS3.T2 Build Monst with Monstrator and prove failover. `01M8HJAB27ZVCJ70366K4VV1M8`
 
-The [scheduler tests](../../../crates/monst-orchestrator/tests/scheduler.rs), [Claude adapter tests](../../../crates/monst-harness/tests/claude.rs), [daemon tests](../../../crates/monst-daemon/tests/sessions.rs), and [CLI tests](../../../crates/monst-cli/tests/session.rs) cover approved work, durability, and typed session controls. The [extension transport tests](../../../crates/monst-plugin-host/tests/transports.rs) and [WASI component tests](../../../crates/monst-plugin-host/tests/component.rs) cover the host boundary. The live Claude self-build and account-failover gate remains open.
+The [scheduler tests](../../../crates/monst-orchestrator/tests/scheduler.rs), [Claude
+adapter tests](../../../crates/monst-harness/tests/claude.rs), [daemon
+tests](../../../crates/monst-daemon/tests/sessions.rs), and [CLI
+tests](../../../crates/monst-cli/tests/session.rs) cover approved work, durability, and
+typed session controls. The [extension transport
+tests](../../../crates/monst-plugin-host/tests/transports.rs) and [WASI component
+tests](../../../crates/monst-plugin-host/tests/component.rs) cover the host boundary.
+The [Live work browser gate](../../../tests/e5/check.py) covers the desktop and handset
+shell, command controls, and reconnect behavior. The [desktop session
+capture](../../../docs/screenshots/e5/work-session.png) shows the deterministic worker's
+checkpoint and account handoff.
+
+The live Claude self-build and account-failover gate remains open.
