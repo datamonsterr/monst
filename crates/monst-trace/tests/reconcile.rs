@@ -164,7 +164,7 @@ fn untagged() {}
     assert_eq!(symbols[0].content_hash.len(), 64);
     assert_eq!(store.links_for(&spec).await?.len(), 5);
     assert_eq!(store.links_for(&second).await?.len(), 2);
-    assert!(store.links_for(&empty).await?.is_empty());
+    assert_eq!(store.links_for(&empty).await?, []);
     assert_eq!(store.diagnostics().await?.len(), 2);
     fs::write(&rust, "fn current() {}")?;
     store.reconcile(repo.clone(), resolve).await?;
@@ -173,8 +173,8 @@ fn untagged() {}
     store.reconcile(repo, resolve).await?;
     drop(store);
     let store = TraceStore::open(&database).await?;
-    assert!(store.symbols_in(&path).await?.is_empty());
-    assert!(store.links_for(&second).await?.is_empty());
+    assert_eq!(store.symbols_in(&path).await?, []);
+    assert_eq!(store.links_for(&second).await?, []);
     let links = store.links_for(&spec).await?;
     assert_eq!(links.len(), 3);
     assert!(

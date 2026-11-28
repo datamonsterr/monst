@@ -107,10 +107,7 @@ pub(super) fn Browse(catalog: Rc<Catalog>, view: View, focus: Option<String>) ->
     rsx! {
         section { class: "screen-content browse",
             header { class: "screen-heading",
-                div {
-                    p { class: "eyebrow", "{catalog.project.name} / Specs" }
-                    h1 { "Specs" }
-                }
+                h1 { "Specs" }
                 nav { class: "view-switcher", aria_label: "Spec view",
                     a { href: "{base}", aria_current: (!graph).then_some("page"), "List" }
                     a { href: "{graph_href}", aria_current: graph.then_some("page"), "Graph" }

@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("could not initialize Monst MCP: {0}")]
-    Initialize(#[from] rmcp::service::ServerInitializeError),
+    Initialize(#[source] Box<rmcp::service::ServerInitializeError>),
     #[error("Monst MCP transport ended with an error: {0}")]
     Transport(#[from] tokio::task::JoinError),
 }
@@ -305,12 +305,12 @@ impl SpecTools {
 }
 
 impl ServerHandler for SpecTools {
-    async fn list_tools(
+    fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(tools()))
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> {
+        std::future::ready(Ok(ListToolsResult::with_all_items(tools())))
     }
 
     fn get_tool(&self, name: &str) -> Option<Tool> {
@@ -422,7 +422,8 @@ pub async fn serve_stdio(
         repository,
     }
     .serve(rmcp::transport::stdio())
-    .await?;
+    .await
+    .map_err(|error| Error::Initialize(Box::new(error)))?;
     server.waiting().await?;
     Ok(())
 }

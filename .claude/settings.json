@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/claude-task-hook.py\""}]}
+    ],
+    "PreToolUse": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/claude-task-hook.py\""}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "^mcp__monst__spec[._]context$", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/claude-task-hook.py\""}]}
+    ],
+    "PostToolUseFailure": [
+      {"matcher": "^mcp__monst__spec[._]context$", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/claude-task-hook.py\""}]}
+    ]
+  }
+}

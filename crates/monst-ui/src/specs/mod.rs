@@ -151,7 +151,12 @@ struct Catalog {
 
 impl Catalog {
     fn new(project: Project, mut nodes: Vec<Node>) -> Self {
-        nodes.sort_by(|left, right| left.handle.cmp(&right.handle));
+        nodes.sort_by(|left, right| {
+            left.handle
+                .split('.')
+                .map(|part| (part.len(), part))
+                .cmp(right.handle.split('.').map(|part| (part.len(), part)))
+        });
         let mut by_id = BTreeMap::new();
         let mut children = BTreeMap::<_, Vec<_>>::new();
         for (index, node) in nodes.iter().enumerate() {
