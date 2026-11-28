@@ -64,7 +64,6 @@ pub struct Node {
 pub struct Attribution {
     pub source: String,
     pub revision: Option<String>,
-    pub work_available: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +101,7 @@ pub struct Project {
     pub id: String,
     pub name: String,
     pub revision: Option<String>,
+    pub work_available: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
