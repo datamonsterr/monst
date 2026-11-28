@@ -191,3 +191,139 @@ pub trait SpecIndex {
         query: &str,
     ) -> impl Future<Output = Result<Vec<SpecNode>, Self::Error>> + Send;
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use monst_proto::spec::{SpecHandle, SpecId, SpecKind, SpecNode, SpecStatus};
+
+    use super::SpecGraph;
+
+    fn node(handle: &str, serial: u8, path: &str, parent: Option<u8>) -> SpecNode {
+        let handle: SpecHandle = handle.parse().unwrap();
+        SpecNode {
+            id: id(serial),
+            kind: handle.kind(),
+            handle,
+            status: SpecStatus::draft(),
+            title: "Source title".into(),
+            body: "X".into(),
+            path: PathBuf::from(path),
+            parent_id: parent.map(id),
+        }
+    }
+
+    fn id(serial: u8) -> SpecId {
+        format!("000000000000000000000000{serial:02}")
+            .parse()
+            .unwrap()
+    }
+
+    #[test]
+    fn resolves_complete_hierarchy_by_handle_and_id_in_natural_order() {
+        let epic_path = "specs/E12-demo/spec.md";
+        let tech_path = "specs/E12-demo/TS1-example.md";
+        let epic = node("E12", 1, epic_path, None);
+        let tech = node("E12.TS1", 2, tech_path, Some(1));
+        let task = node("E12.TS1.T1", 3, tech_path, Some(2));
+        let criterion = node("E12.TS1.T1.AC1", 4, tech_path, Some(3));
+        let graph =
+            SpecGraph::new([task.clone(), tech.clone(), criterion.clone(), epic.clone()]).unwrap();
+
+        assert_eq!(
+            graph.nodes().collect::<Vec<_>>(),
+            [&epic, &tech, &task, &criterion]
+        );
+        for expected in [&epic, &tech, &task, &criterion] {
+            assert_eq!(graph.resolve(expected.handle.as_str()), Some(expected));
+            assert_eq!(graph.resolve(expected.id.as_str()), Some(expected));
+        }
+        assert!(graph.resolve("no such node").is_none());
+    }
+
+    #[test]
+    fn identifies_conflicting_paths() {
+        let origin = node("E1", 1, "specs/E1-one/spec.md", None);
+        let id_conflict = node("E3", 1, "specs/E3-two/spec.md", None);
+        let handle_conflict = node("E1", 2, "specs/E1-two/spec.md", None);
+        for (conflict, reason) in [
+            (id_conflict, "duplicate id"),
+            (handle_conflict, "duplicate handle"),
+        ] {
+            let message = SpecGraph::new([origin.clone(), conflict.clone()])
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(reason), "{message}");
+            assert!(message.contains(origin.path.to_str().unwrap()), "{message}");
+            assert!(
+                message.contains(conflict.path.to_str().unwrap()),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn diagnoses_missing_wrong_and_misplaced_parents() {
+        let epic = node("E1", 1, "specs/E1-one/spec.md", None);
+        let tech_path = "specs/E1-one/TS1-example.md";
+        for (child, reason) in [
+            (node("E1.TS1", 2, tech_path, None), "missing parent"),
+            (node("E1.TS1", 2, tech_path, Some(3)), "unknown parent_id"),
+            (node("E2.TS1", 2, tech_path, Some(1)), "disagrees"),
+            (
+                node("E1.TS1", 2, "specs/E2-two/TS1-example.md", Some(1)),
+                "must be a sibling",
+            ),
+        ] {
+            let message = SpecGraph::new([epic.clone(), child.clone()])
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(reason), "{message}");
+            assert!(message.contains(child.handle.as_str()), "{message}");
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_node_metadata_and_inheritance() {
+        let epic = node("E1", 1, "specs/E1-one/spec.md", None);
+        let tech_path = "specs/E1-one/TS1-example.md";
+        let tech = node("E1.TS1", 2, tech_path, Some(1));
+        let mut wrong_status = node("E1.TS1.T1", 3, tech_path, Some(2));
+        wrong_status.status = "accepted".parse().unwrap();
+        for (invalid, reason) in [
+            (
+                SpecNode {
+                    kind: SpecKind::Task,
+                    ..tech.clone()
+                },
+                "disagrees with kind",
+            ),
+            (
+                SpecNode {
+                    path: "../outside.md".into(),
+                    ..tech.clone()
+                },
+                "repository-relative",
+            ),
+            (
+                SpecNode {
+                    title: String::new(),
+                    ..tech.clone()
+                },
+                "missing title",
+            ),
+            (wrong_status, "authored status"),
+        ] {
+            let message =
+                if invalid.kind == SpecKind::Task && invalid.handle.kind() == SpecKind::Task {
+                    SpecGraph::new([epic.clone(), tech.clone(), invalid])
+                } else {
+                    SpecGraph::new([epic.clone(), invalid])
+                }
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(reason), "{message}");
+        }
+    }
+}

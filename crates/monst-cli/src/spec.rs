@@ -52,15 +52,14 @@ enum Command {
 
 impl SpecArgs {
     pub(crate) async fn run(self) -> anyhow::Result<()> {
-        let root = match self.project {
-            Some(root) => root,
-            None => {
-                let current = std::env::current_dir()?;
-                current
-                    .ancestors()
-                    .find(|path| path.join("specs").is_dir())
-                    .map_or_else(|| current.clone(), std::path::Path::to_path_buf)
-            }
+        let root = if let Some(root) = self.project {
+            root
+        } else {
+            let current = std::env::current_dir()?;
+            current
+                .ancestors()
+                .find(|path| path.join("specs").is_dir())
+                .map_or_else(|| current.clone(), std::path::Path::to_path_buf)
         };
         let project = match self.database {
             Some(database) => SpecProject::open_with_database(root, database).await?,

@@ -308,3 +308,61 @@ pub struct NewSpec {
     #[serde(default)]
     pub body: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{SpecHandle, SpecId, SpecKind};
+
+    #[test]
+    fn ulid_serde_normalizes_case_and_rejects_invalid_alphabet_and_overflow() {
+        let canonical = "01M8HGQKDHVPDDMDDBX224BJ9Q";
+        let lower = canonical.to_ascii_lowercase();
+        let id: SpecId = serde_json::from_str(&format!("\"{lower}\"")).unwrap();
+        assert_eq!(id.as_str(), canonical);
+        assert_eq!(
+            serde_json::to_string(&id).unwrap(),
+            format!("\"{canonical}\"")
+        );
+        for invalid in [
+            "01M8HGQKDHVPDDMDDBX224BJOQ",
+            "01M8HGQKDHVPDDMDDBX224BJLQ",
+            "01M8HGQKDHVPDDMDDBX224BJUQ",
+            "81M8HGQKDHVPDDMDDBX224BJ9Q",
+            "01M8HGQKDHVPDDMDDBX224BJ9",
+        ] {
+            assert!(
+                serde_json::from_str::<SpecId>(&format!("\"{invalid}\"")).is_err(),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn handle_serde_preserves_typed_hierarchy_and_sorts_naturally() {
+        let handle: SpecHandle = serde_json::from_str(r#""E1.TS5.T1.AC2""#).unwrap();
+        assert_eq!(handle.kind(), SpecKind::Criterion);
+        assert_eq!(handle.parent().unwrap().as_str(), "E1.TS5.T1");
+        assert_eq!(handle.segment(), "AC2");
+        assert_eq!(
+            serde_json::to_string(&handle).unwrap(),
+            r#""E1.TS5.T1.AC2""#
+        );
+        for invalid in [
+            "",
+            "E01",
+            "E1.T1",
+            "E1.TS1.AC1",
+            "E1.TS1.T1.AC1.X1",
+            "E1.TS1.T1.",
+        ] {
+            assert!(invalid.parse::<SpecHandle>().is_err(), "{invalid}");
+        }
+        let mut nodes =
+            ["E10", "E2.TS12.T1", "E2", "E2.TS2"].map(|value| value.parse::<SpecHandle>().unwrap());
+        nodes.sort();
+        assert_eq!(
+            nodes.each_ref().map(SpecHandle::as_str),
+            ["E2", "E2.TS2", "E2.TS12.T1", "E10"]
+        );
+    }
+}

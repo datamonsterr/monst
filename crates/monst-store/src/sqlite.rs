@@ -273,3 +273,149 @@ async fn upsert(connection: &mut SqliteConnection, node: &SpecNode) -> Result<()
     .await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::SqliteSpecStore;
+    use crate::parse_documents;
+
+    const EPIC_PATH: &str = "specs/E1-fixture/spec.md";
+    const TECH_PATH: &str = "specs/E1-fixture/TS7-fixture.md";
+    const EPIC: &[u8] = include_bytes!("../tests/fixtures/epic.md");
+    const TECH: &str = include_str!("../tests/fixtures/tech.md");
+
+    #[tokio::test]
+    async fn migration_enables_wal_foreign_keys_and_fts() {
+        let local = tempfile::tempdir().unwrap();
+        let store = SqliteSpecStore::open(local.path().join("empty.sqlite"))
+            .await
+            .unwrap();
+        let graph = parse_documents([
+            (Path::new(EPIC_PATH), EPIC),
+            (Path::new(TECH_PATH), TECH.as_bytes()),
+        ])
+        .unwrap();
+        store.replace(&graph).await.unwrap();
+        let mut first = store.pool.acquire().await.unwrap();
+        let mut second = store.pool.acquire().await.unwrap();
+        let wal: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&mut *first)
+            .await
+            .unwrap();
+        assert_eq!(wal, "wal");
+        for connection in [&mut first, &mut second] {
+            let enabled: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+                .fetch_one(&mut **connection)
+                .await
+                .unwrap();
+            assert_eq!(enabled, 1);
+        }
+        let graph_count: i64 = sqlx::query_scalar("SELECT count(*) FROM spec_nodes")
+            .fetch_one(&mut *first)
+            .await
+            .unwrap();
+        assert_eq!(graph_count, 6);
+        let hits: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM spec_fts WHERE spec_fts MATCH 'Credentialtitle'",
+        )
+        .fetch_one(&mut *first)
+        .await
+        .unwrap();
+        assert_eq!(hits, 1);
+    }
+
+    #[tokio::test]
+    async fn write_error_rolls_back_prior_graph_and_fts_changes() {
+        let local = tempfile::tempdir().unwrap();
+        let store = SqliteSpecStore::open(local.path().join("rollback.sqlite"))
+            .await
+            .unwrap();
+        let valid = parse_documents([
+            (Path::new(EPIC_PATH), EPIC),
+            (Path::new(TECH_PATH), TECH.as_bytes()),
+        ])
+        .unwrap();
+        store.replace(&valid).await.unwrap();
+        let old_nodes = store.list().await.unwrap();
+        let old_hits = store.search("Credentialtitle").await.unwrap();
+
+        sqlx::raw_sql("CREATE TRIGGER reject_edit BEFORE UPDATE ON spec_nodes
+                       WHEN new.title = 'Throwawaytitle' BEGIN SELECT RAISE(ABORT, 'forced refresh failure'); END;")
+            .execute(&store.pool).await.unwrap();
+        let new = TECH.replace("Credentialtitle", "Throwawaytitle");
+        let (new, _) = new.split_once("### E1.TS7.T3.AC5").unwrap();
+        let changed = parse_documents([
+            (Path::new(EPIC_PATH), EPIC),
+            (Path::new(TECH_PATH), new.as_bytes()),
+        ])
+        .unwrap();
+        assert!(
+            store
+                .replace(&changed)
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("forced refresh failure")
+        );
+        assert_eq!(store.list().await.unwrap(), old_nodes);
+        assert_eq!(store.search("Credentialtitle").await.unwrap(), old_hits);
+        assert_eq!(store.search("Throwawaytitle").await.unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn wal_readers_observe_a_complete_graph_and_fts_snapshot() {
+        let local = tempfile::tempdir().unwrap();
+        let store = SqliteSpecStore::open(local.path().join("snapshot.sqlite"))
+            .await
+            .unwrap();
+        let original = parse_documents([
+            (Path::new(EPIC_PATH), EPIC),
+            (Path::new(TECH_PATH), TECH.as_bytes()),
+        ])
+        .unwrap();
+        store.replace(&original).await.unwrap();
+
+        let mut writer = store.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("UPDATE spec_nodes SET title = 'Newneedle' WHERE title = 'Credentialtitle'")
+            .execute(&mut *writer)
+            .await
+            .unwrap();
+        assert_eq!(
+            store.show("E1.TS7.T3.AC4").await.unwrap().node.title,
+            "Credentialtitle"
+        );
+        assert_eq!(store.search("Credentialtitle").await.unwrap().len(), 1);
+        assert_eq!(store.search("Newneedle").await.unwrap(), []);
+
+        let mut reader = store.pool.begin().await.unwrap();
+        let title_query = "SELECT title FROM spec_nodes WHERE handle = 'E1.TS7.T3.AC4'";
+        let title: String = sqlx::query_scalar(title_query)
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
+        assert_eq!(title, "Credentialtitle");
+        writer.commit().await.unwrap();
+        let title: String = sqlx::query_scalar(title_query)
+            .fetch_one(&mut *reader)
+            .await
+            .unwrap();
+        let old_matches: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM spec_fts WHERE spec_fts MATCH 'Credentialtitle'",
+        )
+        .fetch_one(&mut *reader)
+        .await
+        .unwrap();
+        assert_eq!(title, "Credentialtitle");
+        assert_eq!(old_matches, 1);
+        reader.commit().await.unwrap();
+
+        assert_eq!(
+            store.show("E1.TS7.T3.AC4").await.unwrap().node.title,
+            "Newneedle"
+        );
+        assert_eq!(store.search("Newneedle").await.unwrap().len(), 1);
+        assert_eq!(store.search("Credentialtitle").await.unwrap(), []);
+    }
+}

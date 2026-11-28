@@ -1,7 +1,7 @@
 [licenses]
 # Workspace packages are private until the project chooses a license.
 private = { ignore = true }
-allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
 
 [bans]
 multiple-versions = "deny"

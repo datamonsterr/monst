@@ -13,6 +13,7 @@ monst-store = { path = "../monst-store" }
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [dev-dependencies]
+insta = { version = "1", default-features = false }
 tempfile = "3"
 
 [lints]
