@@ -21,6 +21,13 @@
         "--isolated"
       ],
       "env": {}
+    },
+    "monst": {
+      "type": "stdio",
+      "command": "./scripts/monstd-local.sh",
+      "args": [
+        "mcp"
+      ]
     }
   }
 }

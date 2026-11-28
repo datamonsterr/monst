@@ -3,6 +3,11 @@
 private = { ignore = true }
 allow = ["Apache-2.0", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
 
+exceptions = [
+    # Dioxus's dynamic loader uses the permissive ISC license.
+    { allow = ["ISC"], crate = "libloading@0.8.9" },
+]
+
 [bans]
 multiple-versions = "deny"
 skip = [
