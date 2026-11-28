@@ -1,0 +1,9 @@
+package monst:plugin@1.0.0;
+
+world extension {
+    /// Accept a RegisterRequest as JSON and return a Registration as JSON.
+    export register: func(request: string) -> string;
+
+    /// Accept a scoped PluginEvent as JSON. Returning acknowledges delivery.
+    export on-event: func(event: string);
+}
