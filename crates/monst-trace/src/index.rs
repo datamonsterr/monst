@@ -27,6 +27,11 @@ pub fn scan_repository(
     resolve: impl Fn(&str) -> Option<SpecId>,
 ) -> Result<TraceSnapshot, Error> {
     let head = repository.head()?;
+    let working_changes = head
+        .as_deref()
+        .map(|revision| repository.working_changes(revision))
+        .transpose()?
+        .unwrap_or_default();
     let mut snapshot = TraceSnapshot::default();
     let root = repository
         .root()
@@ -62,7 +67,12 @@ pub fn scan_repository(
                 });
             }
         };
-        let indexed = index_rust(&path, &source, head.as_deref(), &resolve)?;
+        let revision = if working_changes.contains(&path) {
+            None
+        } else {
+            head.as_deref()
+        };
+        let indexed = index_rust(&path, &source, revision, &resolve)?;
         snapshot.symbols.extend(indexed.symbols);
         snapshot.links.extend(indexed.links);
         snapshot.diagnostics.extend(indexed.diagnostics);

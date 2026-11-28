@@ -12,7 +12,7 @@ use std::{io, path::PathBuf, str::FromStr};
 use monst_proto::spec::SpecHandle;
 pub use monst_proto::spec::SpecId;
 
-pub use git::{GitRepository, RangeCommit, Trailer, TrailerProblem, TrailerReport};
+pub use git::{GitRepository, RangeCommit, RangeReport, Trailer, TrailerProblem, TrailerReport};
 pub use index::{TraceSnapshot, scan_repository};
 use serde::{Deserialize, Serialize};
 pub use storage::TraceStore;

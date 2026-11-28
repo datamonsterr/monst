@@ -103,7 +103,10 @@ fn checks_terminal_trailers_and_every_reachable_commit() -> Result<(), Box<dyn E
     );
     fs::write(root.join("main.txt"), "three")?;
     let bypass = commit(root, "Bad trailer\n\nSpec: E2.TS1.T9");
-    let reports = repo.validate_range(&base, resolve)?;
+    let range = repo.validate_range(&base, resolve)?;
+    assert_eq!(range.boundary, base);
+    assert_eq!(range.head, bypass);
+    let reports = range.commits;
     let failures = reports
         .iter()
         .filter(|commit| !commit.report.problems.is_empty())

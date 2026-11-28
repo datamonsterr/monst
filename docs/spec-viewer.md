@@ -31,7 +31,8 @@ declaration attributes both the declaration and its file. An intervening blank
 line starts a new comment group. A Rust attribute attached to the declaration
 can appear between the tag and the item. The trace index labels both sources as
 static. Git file links remain available at their original commit when a working
-file is edited or removed. The worktree-specific SQLite trace database lives at
+file is edited or removed. A tag from an edited or untracked file records
+working-tree attribution without a commit ID. The worktree-specific trace database lives at
 `$(git rev-parse --absolute-git-dir)/monst-trace.sqlite`. Reconciliation reports
 unresolved trailers and tags with their commit or file and line.
 

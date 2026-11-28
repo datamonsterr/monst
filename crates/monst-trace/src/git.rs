@@ -53,6 +53,14 @@ pub struct RangeCommit {
     pub report: TrailerReport,
 }
 
+/// The exact resolved Git range and its reachable commit outcomes.
+#[derive(Clone, Debug)]
+pub struct RangeReport {
+    pub boundary: String,
+    pub head: String,
+    pub commits: Vec<RangeCommit>,
+}
+
 /// The Git worktree whose files and history are indexed.
 #[derive(Clone, Debug)]
 pub struct GitRepository {
@@ -160,35 +168,41 @@ impl GitRepository {
         &self,
         boundary: &str,
         resolve: impl Fn(&str) -> Option<SpecId>,
-    ) -> Result<Vec<RangeCommit>, Error> {
+    ) -> Result<RangeReport, Error> {
         let revision = format!("{boundary}^{{commit}}");
         let output = git(
             &self.root,
             &["rev-parse", "--verify", "--end-of-options", &revision],
         )?;
-        let boundary = output_text(&output, "rev-parse")?.trim();
+        let boundary = output_text(&output, "rev-parse")?.trim().to_owned();
         let head = self
             .head()?
-            .ok_or_else(|| Error::InvalidBoundary(boundary.to_owned()))?;
+            .ok_or_else(|| Error::InvalidBoundary(boundary.clone()))?;
         let ancestry = command(
             &self.root,
-            &["merge-base", "--is-ancestor", boundary, &head],
+            &["merge-base", "--is-ancestor", &boundary, &head],
         )
         .output()
         .map_err(|error| git_error("merge-base", &error))?;
         if ancestry.status.code() == Some(1) {
-            return Err(Error::InvalidBoundary(boundary.to_owned()));
+            return Err(Error::InvalidBoundary(boundary));
         }
         checked(ancestry, "merge-base")?;
         let range = format!("{boundary}..{head}");
-        self.revisions(&range)?
+        let commits = self
+            .revisions(&range)?
             .into_iter()
             .map(|id| {
                 let (_, message) = self.commit(&id)?;
                 let report = self.validate_message(message.as_bytes(), &resolve)?;
                 Ok(RangeCommit { id, report })
             })
-            .collect()
+            .collect::<Result<_, Error>>()?;
+        Ok(RangeReport {
+            boundary,
+            head,
+            commits,
+        })
     }
 
     pub(crate) fn revisions(&self, revision: &str) -> Result<Vec<String>, Error> {
@@ -256,6 +270,20 @@ impl GitRepository {
         ])
     }
 
+    pub(crate) fn working_changes(&self, head: &str) -> Result<BTreeSet<RepoPath>, Error> {
+        let modified = self.paths(&[
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            head,
+            "--",
+        ])?;
+        let untracked = self.paths(&["ls-files", "-z", "--others", "--exclude-standard"])?;
+        Ok(modified.into_iter().chain(untracked).collect())
+    }
+
     fn paths(&self, args: &[&str]) -> Result<Vec<RepoPath>, Error> {
         let output = git(&self.root, args)?;
         let paths = output
@@ -273,8 +301,6 @@ fn parse_trailers(root: &Path, message: &[u8]) -> Result<Vec<u8>, Error> {
         &[
             "-c",
             "trailer.separators=:",
-            "-c",
-            "core.commentChar=#",
             "interpret-trailers",
             "--parse",
             "--no-divider",

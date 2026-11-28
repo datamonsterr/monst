@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
 use monst_proto::spec::{SpecHandle, SpecId, SpecNode};
 use monst_store::SpecProject;
-use monst_trace::{GitRepository, TraceStore};
+use monst_trace::{GitRepository, RangeReport, TraceStore};
 use monst_ui::specs::Project;
 
 use crate::open_trace;
@@ -60,10 +60,11 @@ pub(crate) async fn run(
                     None => fs::read_to_string(repository.root().join(BOUNDARY_FILE))
                         .with_context(|| format!("read {BOUNDARY_FILE} or pass --boundary"))?,
                 };
-                let boundary = boundary.trim();
-                let head = repository.head()?.context("the project has no commits")?;
-                let commits =
-                    repository.validate_range(boundary, |value| resolve(&handles, value))?;
+                let RangeReport {
+                    boundary,
+                    head,
+                    commits,
+                } = repository.validate_range(boundary.trim(), |value| resolve(&handles, value))?;
                 ensure!(
                     !commits.is_empty(),
                     "{boundary}..{head} contains no delivery commits"

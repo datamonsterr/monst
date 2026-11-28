@@ -76,6 +76,13 @@ def fixture(project, binary):
     spec_dir.mkdir(parents=True)
     (spec_dir / "spec.md").write_text(EPIC_MARKDOWN, encoding="utf-8")
     (spec_dir / "TS1-trace.md").write_text(TECH_MARKDOWN, encoding="utf-8")
+    for handle, suffix in [("E1", "A"), ("E10", "B"), ("E11", "C")]:
+        other = project / "specs" / f"{handle}-ordering"
+        other.mkdir()
+        (other / "spec.md").write_text(
+            EPIC_MARKDOWN.split("Browse")[0].replace(EPIC, EPIC[:-1] + suffix).replace("E2", handle),
+            encoding="utf-8",
+        )
 
     hook_dir = project / "scripts/git-hooks"
     hook_dir.mkdir(parents=True)
@@ -195,6 +202,7 @@ def check_mcp(binary, cli_binary, project, revision, outside):
             {"source": "commit_trailer", "revision": revision},
             {"source": "symbol_tag", "revision": revision},
         ]
+        assert context["files"][-1]["sources"] == [{"source": "symbol_tag", "revision": None}]
         empty = mcp.tool("spec.context", {"identity": EMPTY})
         assert not empty["has_static_links"] and empty["files"] == []
         assert "requires a task" in str(mcp.tool("spec.context", {"identity": EPIC}, failure=True))
@@ -283,6 +291,7 @@ def check_browser(binary, project, revision, engine, executable):
             page.get_by_role("link", name="Browse specs").click()
             expect(page.get_by_role("heading", name="Specs", exact=True)).to_be_visible()
             outline = page.get_by_role("navigation", name="Project navigation")
+            assert outline.locator(".tree-list").first.locator(":scope > li > details > summary .tree-handle, :scope > li > .tree-leaf .tree-handle").all_text_contents() == ["E1", "E2", "E10", "E11"]
             outline.get_by_role("link", name="E2 Trace and spec search").click()
             outline.get_by_role("link", name="E2.TS1 Git tracing").click()
             outline.get_by_role("link", name="E2.TS1.T1 Check Git trailers").click()
@@ -293,7 +302,8 @@ def check_browser(binary, project, revision, engine, executable):
             expect(page.get_by_text("traced.rs", exact=True)).to_be_visible()
             expect(page.get_by_text("Symbol tag", exact=True).first).to_be_visible()
             expect(page.get_by_text("Commit trailer", exact=True).first).to_be_visible()
-            page.get_by_text("Symbols (1)", exact=True).first.click()
+            traced_file = page.locator(".evidence-record").filter(has=page.get_by_text("traced.rs", exact=True))
+            traced_file.get_by_text("Symbols (1)", exact=True).click()
             expect(page.get_by_text("traced", exact=True)).to_be_visible()
             page.reload()
             expect(page).to_have_url(url)
@@ -315,6 +325,7 @@ def check_browser(binary, project, revision, engine, executable):
             page.goto(specs)
             page.get_by_role("link", name="Graph", exact=True).click()
             graph = page.get_by_role("region", name="Spec graph")
+            assert graph.locator(".graph-branches .mono").all_text_contents() == ["E1", "E2", "E10", "E11"]
             graph.get_by_role("link", name="Expand E2 in graph").click()
             graph.get_by_role("link", name="Expand E2.TS1 in graph").click()
             graph.get_by_role("link", name="E2.TS1.T1 Check Git trailers").click()

@@ -230,12 +230,14 @@ impl SpecTools {
         ids.push(&detail.node.id);
         ids.extend(detail.children.iter().map(|child| &child.id));
         let mut sources = BTreeMap::<_, BTreeSet<_>>::new();
+        let mut has_static_links = false;
         for id in ids {
             let links = self
                 .trace
                 .links_for(id)
                 .await
                 .map_err(|error| error.to_string())?;
+            has_static_links |= !links.is_empty();
             for link in links {
                 let Target::File { path } = link.target else {
                     continue;
@@ -276,7 +278,7 @@ impl SpecTools {
                     body: node.body,
                 })
                 .collect(),
-            has_static_links: !files.is_empty(),
+            has_static_links,
             files,
         }))
     }

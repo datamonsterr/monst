@@ -54,6 +54,8 @@ npx -y @playwright/mcp@latest install-browser chrome-for-testing
 
 ## Specs and design
 
+Open the local spec viewer or set up Git hooks and task startup using the [spec viewer and trace guide](docs/spec-viewer.md).
+
 | Document | Use it for |
 | --- | --- |
 | [Architecture](docs/architecture.md) | Modules, data model, operating boundaries, and the milestone gates |
