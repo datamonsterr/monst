@@ -20,8 +20,15 @@ try {
       viewport: { width, height: 850 },
       hasTouch: width < 600,
       reducedMotion: "reduce",
+      timezoneId: "UTC",
+      locale: "en-US",
     });
     const page = await context.newPage();
+    const save = async label => {
+      if (!capture) return;
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: join(capture, `${label}-${width}.png`), animations: "disabled", caret: "hide" });
+    };
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
     await page.goto(base.href);
@@ -29,7 +36,7 @@ try {
     assert.equal(await page.evaluate(() => !!globalThis.__TAURI__), false);
     await page.getByRole("button", { name: "Try an expired code" }).click();
     await page.getByText("Invitation expired", { exact: true }).waitFor();
-    if (capture) await page.screenshot({ path: join(capture, `expired-${width}.png`) });
+    await save("expired");
     if (width < 600) {
       await page.getByRole("button", { name: "Open sample project" }).click();
     } else {
@@ -40,6 +47,9 @@ try {
     }
     await page.getByRole("heading", { name: "Live work", exact: true }).waitFor();
     await page.getByRole("button", { name: /Confirm checkout recovery/ }).waitFor();
+    assert.equal(await page.getByRole("navigation", {name: /breadcrumb/i}).count(), 0);
+    assert(await page.locator("main h1").evaluate(element => element.getBoundingClientRect().height <= 1),
+      "The work destination label supplies the visible title");
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "dark");
     if (width < 600) {
       const nav = page.getByRole("navigation", { name: "Handset destinations" });
@@ -52,7 +62,7 @@ try {
     }
     assert.equal(await page.getByRole("button", { name: "List", exact: true }).getAttribute("aria-pressed"), "true");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-    if (capture) await page.screenshot({ path: join(capture, `work-${width}.png`) });
+    await save("work");
 
     const filter = page.getByRole("searchbox", { name: "Filter work" });
     await filter.fill("checkout");
@@ -74,6 +84,11 @@ try {
     await page.getByText("Checking outcome", { exact: true }).waitFor();
     await page.locator(width < 600 ? ".handset-offline" : ".app-topbar .connection")
       .getByText("Disconnected", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /Confirm checkout recovery/ }).waitFor();
+    await page.getByText(/Last confirmed/).waitFor();
+    assert.equal(await page.getByRole("button", {name:"Start session"}).isDisabled(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await save("offline");
     if (width < 600) await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "Reconnect" }).click();
     if (width < 600) await page.getByRole("button", { name: "Close menu" }).click();
@@ -107,9 +122,24 @@ try {
     await scanning.goto(base.href);
     await scanning.getByLabel("Scan a QR image").setInputFiles(qrFile);
     await scanning.getByText("Invitation expired", { exact: true }).waitFor();
+    await scanning.close();
+
+    const revokedUrl = new URL(base);
+    revokedUrl.searchParams.set("fixture", "revoked");
+    await page.goto(revokedUrl.href);
+    await page.getByRole("button", { name: "Open sample project" }).click();
+    await page.getByRole("button", { name: /Confirm checkout recovery/ }).waitFor();
+    if (width < 600) await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await page.getByText("The sample daemon revoked this device.", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Pair a device", exact: true }).waitFor();
+    assert.equal(await page.getByText(/Last confirmed|Confirm checkout recovery|Review restart behavior/).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await save("revoked");
+
     assert.deepEqual(pageErrors, []);
     await context.close();
-    console.log(`${width}px synthetic pairing, QR, project controls, reconnect, and review passed`);
+    console.log(`${width}px synthetic pairing, QR, dark projects, offline cache, revoked cache, reconciliation, and review passed`);
   }
 } finally {
   await browser.close();

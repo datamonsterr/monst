@@ -183,3 +183,41 @@ fn persist(root: &Path, state: &Saved) -> io::Result<()> {
     File::open(root)?.sync_all()?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use monst_net::remote::{ProjectId, Snapshot};
+
+    #[test]
+    fn revoked_client_reopens_without_protected_state() -> io::Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let native = Native::open(temporary.path().into())?;
+        assert!(
+            native
+                .change(|saved| {
+                    saved.snapshot = Some(Snapshot {
+                        project_id: ProjectId("sample".into()),
+                        project_label: "Sample".into(),
+                        confirmed_at: 1,
+                        sessions: vec![],
+                        tasks: vec![],
+                        reviews: vec![],
+                        edges: vec![],
+                    });
+                    saved.pending = Some(serde_json::json!({"request_id":"sample-intent"}));
+                })
+                .is_ok()
+        );
+        native.revoke(0);
+        let native = Native::open(temporary.path().into())?;
+        let saved = native
+            .read()
+            .map_err(|_| io::Error::other("fixture state unavailable"))?;
+        assert!(saved.snapshot.is_none());
+        assert!(saved.pending.is_none());
+        assert!(saved.pairing.is_none());
+        assert_eq!(saved.generation, 1);
+        Ok(())
+    }
+}

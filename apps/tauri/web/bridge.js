@@ -23,7 +23,9 @@ let paired = false;
 let cached = null;
 let pending = null;
 let notifications = false;
-let interrupt = new URLSearchParams(globalThis.location.search).get("fixture") === "interrupt";
+const scenario = new URLSearchParams(globalThis.location.search).get("fixture");
+let interrupt = scenario === "interrupt";
+let projectReads = 0;
 const receipts = new Map();
 let devices = [{id:"sample-desktop", label:"This sample client", role:"admin", status:"active", last_seen:sample.confirmed_at}, viewer];
 
@@ -56,7 +58,15 @@ function fixture(name, args) {
   if (["snapshot", "detail", "intent", "outcome"].includes(request.op) && !workspace)
     return error("not_found", "This project is unavailable.");
   switch (request.op) {
-    case "projects": return ok(projects);
+    case "projects": {
+      if (scenario === "revoked" && projectReads++ > 0) {
+        paired = false;
+        cached = null;
+        pending = null;
+        return error("revoked", "The sample daemon revoked this device.");
+      }
+      return ok(projects);
+    }
     case "snapshot": cached = structuredClone(workspace); return ok(cached);
     case "detail": {
       const item = [...workspace.sessions, ...workspace.reviews, ...workspace.tasks].find(item => item.id === request.target.id);

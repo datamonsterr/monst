@@ -1,0 +1,72 @@
+name: Remote client quality gate
+
+on:
+  push:
+    paths:
+      - 'apps/tauri/**'
+      - 'crates/monst-keys/**'
+      - 'crates/monst-net/**'
+      - 'crates/monst-daemon/**'
+      - '.github/workflows/remote-client.yml'
+      - 'rust-toolchain.toml'
+  pull_request:
+    paths:
+      - 'apps/tauri/**'
+      - 'crates/monst-keys/**'
+      - 'crates/monst-net/**'
+      - 'crates/monst-daemon/**'
+      - '.github/workflows/remote-client.yml'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-and-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install the Rust tools
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+          rustup target add wasm32-unknown-unknown
+          cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - name: Check and build the shared client
+        run: |
+          cargo fmt --check --manifest-path apps/tauri/Cargo.toml
+          cargo fmt --check --manifest-path apps/tauri/src-tauri/Cargo.toml
+          cargo clippy --locked --manifest-path apps/tauri/Cargo.toml \
+            --target wasm32-unknown-unknown -- -D warnings
+          apps/tauri/build-web.sh
+      - name: Install the Chromium test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/monst-playwright" playwright@1.61.0
+          node "$RUNNER_TEMP/monst-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Test and capture synthetic fixtures
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/monst-playwright/node_modules/playwright/index.mjs
+          MONST_PREVIEW_CAPTURE: ${{ runner.temp }}/monst-e8-captures
+        run: |
+          python3 -m http.server 4178 --bind 127.0.0.1 --directory apps/tauri/dist &
+          preview_pid=$!
+          trap 'kill "$preview_pid"' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused http://127.0.0.1:4178/ --output /dev/null
+          node apps/tauri/preview-test.mjs
+      - name: Upload E8 fixture evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: monst-e8-synthetic-viewport-evidence
+          path: ${{ runner.temp }}/monst-e8-captures
+          if-no-files-found: error
+      - name: Install the Linux native SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libdbus-1-dev
+      - name: Test the native shell
+        run: |
+          cargo clippy --locked --manifest-path apps/tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml

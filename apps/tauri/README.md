@@ -18,13 +18,28 @@ apps/tauri/build-web.sh
 python3 -m http.server 4178 --bind 127.0.0.1 --directory apps/tauri/dist
 ```
 
-Open `http://127.0.0.1:4178`. **Try an expired code** displays the expired fixture. **Open sample project** enters a synthetic project. Adding `?fixture=interrupt` simulates losing the connection after an intent reaches the sample runtime so that **Reconnect** can reconcile the original request. The preview uses in-memory fixtures and never connects to a Monst daemon.
+Open `http://127.0.0.1:4178`. **Try an expired code** displays the expired fixture. **Open sample project** enters a synthetic project. Adding `?fixture=interrupt` drops the connection after an intent reaches the sample runtime so **Reconnect** can reconcile it. The `?fixture=revoked` case revokes the sample device on refresh. The preview uses in-memory fixtures and never connects to a Monst daemon.
 
 With Playwright and Chromium available, the smoke test covers 390 px and 1280 px viewports. It checks the list-first default, keyboard focus on return, review details, project and daemon confirmation, interrupted intent recovery, and scanning a screenshot of the expired fixture QR. Set `PLAYWRIGHT_MODULE` to an installed module path if it is outside the checkout. Set `CHROMIUM_PATH` for a system browser. Optional captures use fixture data only. Set a short temporary directory such as `TMPDIR=/tmp` if Chromium cannot create its profile socket.
 
 ```sh
 CHROMIUM_PATH=/usr/bin/chromium node apps/tauri/preview-test.mjs
 ```
+
+## CI evidence
+
+The workspace Rust gate checks local direct and relay-only iroh paths, authenticated controls, invitation expiry and consumption, durable identity/registry state, and a typed loopback session bridge. The **Remote client quality gate** builds the shared bundle, runs Chromium at handset and desktop widths, and runs the Linux Tauri tests. The browser checks bottom navigation, the expanded project group, focus and filters, the compact toolbar, dark-only styling, and horizontal overflow.
+
+Set `MONST_PREVIEW_CAPTURE` to save the same synthetic fixture screens uploaded by CI.
+
+| Capture files | Viewports | Canonical criterion and evidence |
+| --- | --- | --- |
+| `expired-390.png`, `expired-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS2.T1.AC1`. Expired invitation and recovery in the discoverable pairing screen. The browser test also decodes the fixture QR. |
+| `work-390.png`, `work-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3`. The same scoped Live work list on both targets. The handset shows its bottom destinations and expanded project group, and the test opens Graph and restores list focus from details. |
+| `offline-390.png`, `offline-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS1.T1.AC2`, `E8.TS3.T1.AC1`. Cached rows remain dated and the session control waits for reconciliation after the fixture disconnect. |
+| `revoked-390.png`, `revoked-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS2.T1.AC2`. A revoked response clears the cached workspace and returns to pairing. |
+
+The Chromium captures contain synthetic content only. The local Linux smoke capture `e8-native-entry.png` is an empty Tauri pairing screen at 1180 × 820 on a 1280 × 900 Xvfb display and supports `E8.TS3.T1.AC1` and `E8.TS2.T1.AC1`. A separate uncaptured Tauri smoke paired to a local iroh daemon and verified that the authorized device and pinned address were persisted. Physical camera, push and biometric verification and the seven-day gate require separate evidence. [E8 specifications](../../specs/E8-remote/spec.md)
 
 ## Build the installed client
 
