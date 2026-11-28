@@ -1,0 +1,24 @@
+[Unit]
+Description=Monst project and session daemon
+After=network.target
+
+[Service]
+Type=simple
+User=monst
+Group=monst
+StateDirectory=monst
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=25s
+WorkingDirectory=/var/lib/monst
+EnvironmentFile=/etc/monst/daemon.env
+EnvironmentFile=-/etc/monst/remote.env
+ExecStart=/usr/local/bin/monstd --project ${MONST_PROJECT_PATH} --sessions ${MONST_SESSIONS_FILE} --listen 127.0.0.1:47109 --data-dir /var/lib/monst
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

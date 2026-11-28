@@ -4,10 +4,9 @@
 
 ## Register the bridge
 
-1. Add `monst-net` to the runtime daemon package and import `monst_net::remote::bridge::{AuthorizedRequest, HttpReply, Operation, Reply, VERSION}`. Its DTOs use `monst_net::remote` types. Mount a single POST handler, for example `/internal/v1/remote-sessions`, on a loopback-only listener. Authenticate the local bearer before extracting or logging a request body. The remote listener refuses other hosts and disables proxies and redirects.
-2. Run both processes as the configured service account and give both the same private token file. Generate an unpredictable token, keep the file owner-readable, and keep it out of command lines and logs. Set `MONST_REMOTE_BRIDGE_URL=http://127.0.0.1:47109/internal/v1/remote-sessions` and `MONST_REMOTE_BRIDGE_TOKEN_FILE=/path/to/bridge.token` for the remote listener. Set the E5 runtime’s equivalent local configuration. A missing URL leaves pairing, device management and project enumeration available. Live reads and intents report that the session bridge is unavailable.
-3. Check `version == VERSION`. Use the verified local bearer to establish the caller and the embedded `actor` as the subject. Resolve `actor.device_id` and `project_id` through the current project policy, and enforce the intersection of the current runtime permissions and `actor.role`. Authorize each operation, including snapshot, detail and outcome lookups. Treat a resource outside the subject’s scope as unavailable. Limit the runtime’s reply body to 128 KiB and return only permitted projections.
-4. Return an HTTP 200 JSON `HttpReply { version: VERSION, reply }` for typed results. Return 401 for an invalid bearer. Retryable service failure and malformed transport replies are treated as bridge unavailability.
+1. Run the session runtime with `monstd --project /path/to/checkout --sessions /path/to/sessions.json --data-dir /var/lib/monst --listen 127.0.0.1:47109`. Set `MONST_REMOTE_BRIDGE_TOKEN_FILE` to enable its built-in loopback handler at `/internal/v1/remote-sessions`.
+2. Run both processes as the configured service account and provide the same private token file. Generate an unpredictable token, keep the file owner-readable, and keep it out of command lines and logs. Set `MONST_REMOTE_BRIDGE_URL=http://127.0.0.1:47109/internal/v1/remote-sessions` and `MONST_REMOTE_BRIDGE_TOKEN_FILE=/path/to/bridge.token` for the remote listener. Both service units read `/etc/monst/remote.env`.
+3. Register a matching project slug with `monstd-remote`. The listener verifies the device key and grant before calling the bridge. The runtime authenticates the loopback bearer and binds the resulting operation to the selected project. Start, pause and resume use locally approved task and run identities. Request receipts are scoped to the authenticated device and project.
 
 ## Map E5 operations
 
@@ -56,3 +55,18 @@ The operation is nested in the typed local bridge frame:
 ```
 
 `forbidden`, `not_found`, and `invalid_request` are also typed reply kinds. The token, invitation capability, and daemon signing key never cross the bridge body.
+
+## Local verification
+
+To reproduce a local loopback bridge run without modifying your main checkout:
+
+1. Create an isolated fixture checkout and session manifest with `python3 scripts/fixtures/monstrator.py prepare` (prints `$DEMO_ROOT`).
+2. Generate a private 32+ character bearer token file readable only by your account (`umask 077`, e.g. `openssl rand -hex 32 > "$DEMO_ROOT/bridge.token"`).
+3. Start `monstd` against `$DEMO_ROOT/project`, `$DEMO_ROOT/sessions.json`, and `$DEMO_ROOT/data`:
+   `MONST_REMOTE_BRIDGE_TOKEN_FILE="$DEMO_ROOT/bridge.token" monstd --project "$DEMO_ROOT/project" --sessions "$DEMO_ROOT/sessions.json" --data-dir "$DEMO_ROOT/data" --listen 127.0.0.1:47109`
+4. Start `monstd-remote serve --data-dir "$DEMO_ROOT/data"` with `MONST_REMOTE_BRIDGE_URL=http://127.0.0.1:47109/internal/v1/remote-sessions` and `MONST_REMOTE_BRIDGE_TOKEN_FILE="$DEMO_ROOT/bridge.token"`.
+5. Register the matching project slug and create a bootstrap invitation:
+   `monstd-remote register --data-dir "$DEMO_ROOT/data" local "Local project"`
+   `monstd-remote invite --data-dir "$DEMO_ROOT/data" 300`
+
+The automated end-to-end integration test (`cargo test --locked -p monst-daemon --test remote_bridge`) exercises `monstd`, `monstd-remote`, iroh pairing, viewer vs. operator permissions, start/pause/resume, and receipt/session durability across restarts of both daemons.

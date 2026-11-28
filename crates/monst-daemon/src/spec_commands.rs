@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Subcommand;
@@ -31,6 +35,7 @@ pub(crate) enum TraceCommand {
 pub(crate) async fn run(
     project: SpecProject,
     repository: GitRepository,
+    data_dir: Option<&Path>,
     command: TraceCommand,
 ) -> Result<()> {
     match command {
@@ -90,7 +95,7 @@ pub(crate) async fn run(
             .await?
         }
         TraceCommand::Reconcile => {
-            let trace = open_trace(&repository).await?;
+            let trace = open_trace(&repository, data_dir).await?;
             let data = refresh(&project, &trace, repository).await?;
             let diagnostics = trace.diagnostics().await?;
             for entry in &diagnostics {

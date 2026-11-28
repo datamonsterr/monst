@@ -1,7 +1,7 @@
 [Unit]
 Description=Monst remote session listener
-Wants=network-online.target
-After=network-online.target
+Wants=network-online.target monstd.service
+After=network-online.target monstd.service
 
 [Service]
 Type=simple

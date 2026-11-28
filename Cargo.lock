@@ -2784,6 +2784,7 @@ dependencies = [
  "monst-trace",
  "monst-ui",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

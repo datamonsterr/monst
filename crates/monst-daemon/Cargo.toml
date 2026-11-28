@@ -37,6 +37,7 @@ monst-store = { path = "../monst-store" }
 monst-trace = { path = "../monst-trace" }
 monst-ui = { path = "../monst-ui" }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

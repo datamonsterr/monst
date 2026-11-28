@@ -85,12 +85,26 @@ fn data_directory(args: &mut Vec<OsString>) -> Result<PathBuf> {
 }
 
 fn configured_bridge() -> Result<Box<dyn SessionBridge>> {
-    let Some(url) = env::var_os("MONST_REMOTE_BRIDGE_URL") else {
+    let Some(url) = env::var_os("MONST_REMOTE_BRIDGE_URL").filter(|value| !value.is_empty()) else {
         return Ok(Box::new(Disabled));
     };
     let url = url.to_str().context("Remote bridge URL must be UTF-8")?;
     let token_path = env::var_os("MONST_REMOTE_BRIDGE_TOKEN_FILE")
+        .filter(|value| !value.is_empty())
         .context("Configure MONST_REMOTE_BRIDGE_TOKEN_FILE for the session bridge")?;
+    let metadata =
+        fs::symlink_metadata(&token_path).context("Inspect local session bridge token file")?;
+    anyhow::ensure!(
+        metadata.is_file() && metadata.len() <= 1024,
+        "Invalid private bridge token file"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        #[allow(clippy::verbose_bit_mask)]
+        let owner_only = metadata.permissions().mode() & 0o077 == 0;
+        anyhow::ensure!(owner_only, "Bridge token file must be owner-readable only");
+    }
     let token = fs::read_to_string(token_path).context("Read local session bridge token")?;
     Ok(Box::new(HttpBridge::new(url, &token)?))
 }

@@ -1,9 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod remote_sessions;
 mod spec_commands;
 mod spec_viewer;
 
-use std::{net::SocketAddr, path::PathBuf};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -19,6 +23,9 @@ struct Arguments {
     /// The checkout to attach. A subdirectory resolves to its Git worktree root.
     #[arg(long, global = true, default_value = ".")]
     project: PathBuf,
+    /// Local directory for persistent project and trace indexes.
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
     /// Address for the local spec viewer.
     #[arg(long, default_value = "127.0.0.1:7824")]
     listen: SocketAddr,
@@ -45,18 +52,42 @@ async fn main() -> Result<()> {
     let arguments = Arguments::parse();
     let repository =
         tokio::task::spawn_blocking(move || GitRepository::open(&arguments.project)).await??;
-    let project = SpecProject::open(repository.root()).await?;
+    let data_dir = if let Some(path) = arguments.data_dir {
+        tokio::fs::create_dir_all(&path).await?;
+        Some(tokio::fs::canonicalize(path).await?)
+    } else {
+        None
+    };
+    let project = if let Some(directory) = &data_dir {
+        SpecProject::open_with_database(repository.root(), directory.join("spec.sqlite")).await?
+    } else {
+        SpecProject::open(repository.root()).await?
+    };
     match arguments.command {
-        Some(Command::Trace { command }) => spec_commands::run(project, repository, command).await,
+        Some(Command::Trace { command }) => {
+            spec_commands::run(project, repository, data_dir.as_deref(), command).await
+        }
         Some(Command::Mcp) => {
-            let trace = open_trace(&repository).await?;
+            let trace = open_trace(&repository, data_dir.as_deref()).await?;
             Ok(monst_mcp::serve_stdio(project, trace, repository).await?)
         }
-        None => serve(project, repository, arguments.listen, arguments.sessions).await,
+        None => {
+            serve(
+                project,
+                repository,
+                arguments.listen,
+                arguments.sessions,
+                data_dir,
+            )
+            .await
+        }
     }
 }
 
-async fn open_trace(repository: &GitRepository) -> Result<TraceStore> {
+async fn open_trace(repository: &GitRepository, data_dir: Option<&Path>) -> Result<TraceStore> {
+    if let Some(directory) = data_dir {
+        return Ok(TraceStore::open(&directory.join("trace.sqlite")).await?);
+    }
     let repository = repository.clone();
     let metadata = tokio::task::spawn_blocking(move || repository.git_dir()).await??;
     Ok(TraceStore::open(&metadata.join("monst-trace.sqlite")).await?)
@@ -67,12 +98,13 @@ async fn serve(
     repository: GitRepository,
     listen: SocketAddr,
     sessions: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
 ) -> Result<()> {
     ensure!(
         listen.ip().is_loopback(),
         "the local viewer requires a loopback listen address"
     );
-    let trace = open_trace(&repository).await?;
+    let trace = open_trace(&repository, data_dir.as_deref()).await?;
     let mut project_data = spec_commands::refresh(&project, &trace, repository).await?;
     let listener = tokio::net::TcpListener::bind(listen)
         .await
@@ -89,6 +121,15 @@ async fn serve(
     let mut router = spec_viewer::router(project, trace, project_data);
     if let Some(runtime) = &runtime {
         router = router.merge(runtime.router(address)?);
+    }
+    if let Some(path) =
+        std::env::var_os("MONST_REMOTE_BRIDGE_TOKEN_FILE").filter(|value| !value.is_empty())
+    {
+        let runtime = runtime
+            .as_ref()
+            .context("the remote session bridge requires --sessions")?;
+        router = router
+            .merge(remote_sessions::router(runtime.clone(), address, Path::new(&path)).await?);
     }
     eprintln!("Monst is ready at http://{address}");
     let shutdown_runtime = runtime.clone();
