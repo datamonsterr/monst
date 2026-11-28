@@ -1,4 +1,4 @@
-Implement the source tasks by handle and check these boxes as their acceptance criteria pass.
+Implement the source tasks by handle and check these boxes as their acceptance criteria pass. See the [M1 gate record](../../../docs/m1-gate.md) for workspace, checkout, and fuzz results.
 
 ## 1. Markdown and graph model
 
@@ -13,5 +13,5 @@ Implement the source tasks by handle and check these boxes as their acceptance c
 ## 3. Spec commands and milestone evidence
 
 - [x] 3.1 E1.TS3.T1 Wire and exercise the four CLI commands. `01M8HGQKDH7ZDJHTF3XARW5TVH`
-- [ ] 3.2 E1.TS3.T2 Add the production parser fuzz target and record a bounded run. `01M8HGQKDH0Z34SXFGSW4K0DVS`
-- [ ] 3.3 E1.TS3.T3 Capture workspace and real-checkout query evidence for the M1 gate. `01M8HGQKDHKZNWXE1TF70B2F3Q`
+- [x] 3.2 E1.TS3.T2 Add the production parser fuzz target and record a bounded run. `01M8HGQKDH0Z34SXFGSW4K0DVS`
+- [x] 3.3 E1.TS3.T3 Capture workspace and real-checkout query evidence for the M1 gate. `01M8HGQKDHKZNWXE1TF70B2F3Q`
