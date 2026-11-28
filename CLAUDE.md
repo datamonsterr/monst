@@ -18,13 +18,14 @@
 
 ## Mandatory local CI gate
 
-Run `./scripts/ci.sh` before claiming a task is complete. The GitHub workflow invokes the same script. It uses Bash, Python 3 and the Cargo tools in the workflow.
+Run `./scripts/ci.sh` before claiming a task is complete. The GitHub workflow invokes the same script by lane (`lint`, `build`, `test`, `policy`, `openspec`, `fuzz`, plus optional `browser`). It uses Bash, Python 3, OpenSpec CLI and the Cargo tools in the workflow.
 
-1. `cargo fmt --all --check` and `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, followed by the Cargo dependency boundary check.
-2. `cargo nextest run --locked --workspace --all-features` and `cargo llvm-cov nextest --locked --package monst-domain --all-features --fail-under-lines 80`.
+1. `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, the Cargo dependency boundary check, `cargo build --locked --workspace --all-targets --all-features`, and `cargo check --manifest-path fuzz/Cargo.toml --locked`.
+2. `cargo nextest run --locked --workspace --all-features`, `cargo test --locked --workspace --all-features --doc`, `cargo llvm-cov nextest --locked --package monst-domain --all-features --fail-under-lines 80`, and `python3 -m unittest discover -s tests/ci -v`.
 3. `cargo deny --locked --all-features check` for licenses, advisories and duplicate dependencies, followed by `cargo machete --skip-target-dir --skip scripts/semver-baseline` for unused dependencies. Workspace packages are private while the project license is undecided.
 4. `cargo semver-checks check-release` for `monst-proto` and `monst-plugin-host` against their independent frozen M0 snapshots under `scripts/semver-baseline/m0/`.
-5. `cargo sqlx prepare --check --workspace` over all targets and features. The gate uses in-memory SQLite by default at M0. Once queries land, run the gate with `DATABASE_URL` pointing at a database with the migrations applied and commit the workspace `.sqlx` query metadata.
+5. `cargo sqlx prepare --check --workspace` over all targets and features against a migrated SQLite database (created in a temporary directory when `DATABASE_URL` is unset), and `openspec validate --all --strict`.
+6. Optional lanes: `./scripts/ci.sh fuzz` compiles and runs bounded nightly ASan fuzzing for `fuzz/fuzz_targets/spec_parser.rs` (run as an independent CI job), and `./scripts/ci.sh browser` invokes `scripts/browser-gate.sh` when present or skips honestly before E2 ships (`MONST_REQUIRE_BROWSER_GATE=1` makes it required).
 
 LLVM measures executable lines. Docs-only crates and empty stubs can have zero executable lines, so an empty crate has no coverage to report. M0's test-only domain smoke gives nextest an executable test and lets CI enforce and report the 80% line floor. Replace the smoke with tests of domain behavior as that code lands. Run MonstLoop's hidden spec tests once M6 makes them available.
 
