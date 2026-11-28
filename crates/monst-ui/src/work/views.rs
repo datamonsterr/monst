@@ -687,6 +687,8 @@ fn WorkComposer(
                     input {
                         class: "composer-command-input",
                         r#type: "text",
+                        role: "combobox",
+                        aria_autocomplete: "list",
                         autocomplete: "off",
                         placeholder: if has_commands {
                             "Type / for approved commands (/start, /pause, /resume, /integrate, /cancel)…"

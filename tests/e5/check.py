@@ -150,11 +150,20 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 expect(context_toggle).to_have_attribute("aria-expanded", "true")
                 expect(inspector).to_be_visible()
 
-                # 4. Contextual bottom composer: reject freeform chat, execute real typed command
+                # 4. Contextual bottom composer:
+                # - Enter in empty composer field must NOT submit
+                # - Freeform chat is rejected inline
+                # - Explicit /pause or button submit executes the real typed command
                 composer_input = page.locator("[data-composer-input]")
+                before_url = page.url
+                composer_input.focus()
+                composer_input.press("Enter")
+                expect(page).to_have_url(before_url)
+                feedback = page.locator("[data-composer-feedback]")
+                expect(feedback).to_be_visible()
+
                 composer_input.fill("please refactor everything")
                 composer_input.press("Enter")
-                feedback = page.locator("[data-composer-feedback]")
                 expect(feedback).to_be_visible()
                 expect(feedback).to_contain_text("Freeform worker chat is not supported in E5")
 
@@ -166,6 +175,11 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 composer_input.press("Enter")
                 expect(page).to_have_url(re.compile(r"/projects/local/work\?inspect="))
                 expect(page.locator("[data-active-run-state]")).to_contain_text("Pause")
+
+                # Clicking primary submit button with empty input executes selected command (/resume)
+                expect(composer_input).to_have_value("")
+                page.locator("[data-composer-submit]").click()
+                expect(page.locator("[data-active-run-state]")).to_contain_text(re.compile(r"Starting|Running|Queued"))
 
                 # 5. List and Graph views remain intact
                 views = page.get_by_role("navigation", name="Work view")
@@ -184,7 +198,7 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 sidebar.get_by_role("link", name="Accounts", exact=True).click()
                 expect(page.get_by_role("heading", name="Eligible provider accounts")).to_be_visible()
 
-                # 7. Handset (390x844): conversation-first, accessible drawer, accessible disclosure
+                # 7. Handset (390x844): compact top bar (Menu + Search), left modal drawer, accessible disclosure
                 handset = browser.new_page(
                     viewport={"width": 390, "height": 844}, has_touch=True, color_scheme="light",
                 )
@@ -192,7 +206,15 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 handset.goto(f"{homepage}/projects/local/work")
                 expect(handset.locator("[data-conversation-stream]")).to_be_visible()
                 expect(handset.locator("[data-work-composer]")).to_be_visible()
+                assert handset.get_by_role("navigation", name="Views", exact=True).count() == 0
                 assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+                topbar = handset.locator(".app-topbar")
+                assert topbar.bounding_box()["y"] == 0 and topbar.bounding_box()["height"] <= 56
+                menu_btn = topbar.get_by_role("button", name="Menu", exact=True)
+                search_link = topbar.get_by_role("link", name="Search", exact=True)
+                assert menu_btn.bounding_box()["height"] >= 44 and menu_btn.bounding_box()["width"] >= 44
+                assert search_link.bounding_box()["height"] >= 44 and search_link.bounding_box()["width"] >= 44
 
                 disclosure = handset.locator("[data-inspector-disclosure]")
                 expect(disclosure).not_to_have_attribute("open", "")
@@ -202,21 +224,57 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 expect(disclosure).to_have_attribute("open", "")
                 review_screen(handset, "work-handset", screenshots, axe_script)
 
-                mobile_views = handset.get_by_role("navigation", name="Views", exact=True)
-                menu_btn = mobile_views.get_by_role("button", name="Menu", exact=True)
-                assert menu_btn.bounding_box()["height"] >= 44
                 menu_btn.click()
                 drawer = handset.get_by_role("dialog")
                 expect(drawer).to_be_visible()
                 expect(drawer.get_by_role("button", name="Close menu")).to_be_focused()
                 assert drawer.bounding_box()["height"] > 700
                 expect(drawer.get_by_role("link", name="Work", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Specs", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Sessions", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Accounts", exact=True)).to_be_visible()
                 review_screen(handset, "work-handset-drawer", screenshots, axe_script)
                 handset.keyboard.press("Escape")
                 expect(drawer).to_have_count(0)
                 expect(menu_btn).to_be_focused()
 
-                # 8. Offline / disconnected shell consistency
+                # 8. Reconnect gating: keep controls disabled until authoritative snapshot arrives
+                ws_page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
+                attach_listeners(ws_page)
+                ws_connections = []
+                last_snapshot_frame = []
+
+                def handle_ws(ws):
+                    idx = len(ws_connections)
+                    ws_connections.append(ws)
+                    if idx == 0:
+                        server = ws.connect_to_server()
+                        def on_server_msg(msg):
+                            if isinstance(msg, str) and '"type":"snapshot"' in msg:
+                                last_snapshot_frame.append(msg)
+                            ws.send(msg)
+                        server.on_message(on_server_msg)
+                        ws.on_message(lambda msg: server.send(msg))
+
+                ws_page.route_web_socket("**/api/projects/local/sessions/events", handle_ws)
+                ws_page.goto(f"{homepage}/projects/local/work")
+                expect(ws_page.locator("[data-stream-label]")).to_have_text("Live daemon stream connected")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_enabled()
+                assert ws_connections and last_snapshot_frame
+                ws_connections[0].close()
+                expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
+                # Wait for reconnect open (idx == 1) without snapshot: controls stay disabled
+                ws_page.wait_for_timeout(800)
+                assert len(ws_connections) >= 2
+                expect(ws_page.locator("[data-stream-label]")).to_contain_text("Reconnecting")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
+                # Deliver authoritative snapshot -> controls re-enable
+                ws_connections[-1].send(last_snapshot_frame[-1])
+                expect(ws_page.locator("[data-stream-label]")).to_have_text("Live daemon stream connected")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_enabled()
+                ws_page.close()
+
+                # 9. Offline / disconnected shell consistency
                 page.goto(f"{homepage}/projects/local/work")
                 expect(page.get_by_text("Live daemon stream connected")).to_be_visible()
                 process.terminate()

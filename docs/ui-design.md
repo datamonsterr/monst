@@ -70,34 +70,32 @@ disturbing the project rail.
 
 ### Handset
 
-Use a single scroll column with a fixed navigation bar above the bottom safe
-area. Keep currently available main destinations, **Search** and **Menu**
-reachable from this bar. **Menu** opens an accessible scrolling drawer with the
-project switcher, connection, vertical feature links, and the relevant expandable
-project, spec or work navigation. The handset toolbar omits the desktop project and
-search controls. Each screen keeps one useful heading, any necessary local
-actions, and an accessible disclosure for run context or selection details.
+Use a single scroll column with a compact sticky top bar containing **Menu**
+and **Search** (each at least 44 × 44 px). **Menu** opens the accessible left
+modal drawer that owns all feature links (**Specs**, **Work**, **Sessions**,
+**Accounts**), the project switcher, connection status, and the contextual
+spec tree or fleet session list. The handset top bar omits desktop sidebar
+toggles and inline search inputs. Each screen keeps one useful heading, any
+necessary local actions, and an accessible disclosure for run context or
+selection details.
 
-Project-grouped session lists use nearly all the height above the bottom
-bar. Keep project groups expandable and row targets at least 44 px tall.
+Project-grouped session lists fill the left modal drawer and scroll smoothly.
+Keep project groups expandable and row targets at least 44 px tall.
 Where available, **Needs review** jumps to pending human decisions. Opening a
 criterion, run or inspector item opens its detail. Back restores the
-originating list filters, scroll and focus. Keep contextual primary actions
-above the fixed navigation.
+originating list filters, scroll and focus.
 
 ```text
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│ Work                         │   │ Acme Checkout          Close │
-│ ▾ Acme Checkout              │   │ All projects    Local daemon │
-│   Payment retries            │   │ Specs    Work                │
-│   Waiting for review         │   │ ▾ Checkout                   │
-│   Receipts                   │   │   ▾ Payment                  │
-│   Running                    │   │     Payment retries          │
-│ ▸ River Store                │   │     Receipts                 │
-│                              │   │                              │
-├──────────────────────────────┤   │                              │
-│ Specs  Work  Search  Menu    │   │                              │
-└──────────────────────────────┘   └──────────────────────────────┘
+┌──────────────────────────────┐   ┌───────────────────────┐
+│ [Menu]  ◈ Monst     [Search] │   │ Monst          Close  │
+├──────────────────────────────┤   │ All projects  Daemon  │
+│ Session controls   [Running] │   │ ☰ Specs               │
+│                              │   │ ◉ Work                │
+│ ▸ Worker output & events     │   │ ▤ Sessions            │
+│                              │   │ ⚷ Accounts            │
+│ [ / command composer...    ] │   │ ────────────────────  │
+│ [Run context & controls   ▾] │   │ ▾ Session controls    │
+└──────────────────────────────┘   └───────────────────────┘
 ```
 
 On a handset a state matrix shows the selected state’s ordered events, an evidence table becomes one card per record, and a comparison uses one pane at a time with a paired row or a before/after toggle. All can still be read in a linear order. Choose columns or filters explicitly where truncating would hide information such as a plan removal or an evidence source.
@@ -297,7 +295,7 @@ The M2 viewer uses Dioxus 0.7 server rendering with native HTML links and a loca
 
 | Boundary | Responsibility |
 | --- | --- |
-| Dioxus route and shell | `AppShell`, collapsible `FeatureSidebar` (desktop icon rail on collapse, accessible handset drawer), `HandsetShell`, collapsible `ContextInspector` (handset disclosure), `ReviewQueue`, and route-level error/loading/connection presenters. The shared shell owns the dark palette, toolbar density, fixed handset bar and drawer menu. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset disclosure. |
+| Dioxus route and shell | `AppShell`, collapsible `FeatureSidebar` (desktop icon rail on collapse, accessible handset drawer), `HandsetShell`, collapsible `ContextInspector` (handset disclosure), `ReviewQueue`, and route-level error/loading/connection presenters. The shared shell owns the dark palette, toolbar density, compact handset top bar and drawer menu. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset disclosure. |
 | Client to daemon or Cloud | Share `monst-proto` types. HTTP reads and commands and WebSocket event updates use the typed API. The data layer handles canonical routes, snapshots, event gaps and reconciliation. Services own permissions, stored audit, graph/evidence state, queues, sessions, secret reads, and verdict redaction. |
 | Dioxus graph and `monst-ui-graph` | `DependencyView`, `LiveWork`, and `InfraTopology` own typed selections, state, readable list and controls. The wrapper uses Cytoscape.js with ELK through wasm-bindgen to measure, lay out, draw, hit-test, pan and zoom. The wrapper accepts authorized node and edge IDs, labels and styles and returns selected IDs and viewport events. Derive both graph and list from the same data. Wrapper failure leaves the list and navigation available. |
 | Editor, visual artifacts and comparisons | Dioxus owns draft state, pin list, viewport controls, annotation records, comparison rows and review flow. The design frame isolates artifact rendering and only emits allowed selection events. Artifact content has no direct access to privileged shell or daemon commands. Infrastructure change lists and textual state matrices remain ordinary UI. |

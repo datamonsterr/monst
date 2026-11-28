@@ -21,6 +21,7 @@
     let retryDelay = 500;
     let socket = null;
     let commandCounter = 0;
+    let awaitingSnapshot = false;
 
     function formatTime(ms) {
         if (!ms) return "pending";
@@ -272,7 +273,9 @@
 
         socket.addEventListener("open", () => {
             retryDelay = 500;
-            setConnected(true, null, lastSequence);
+            if (awaitingSnapshot && streamLabel) {
+                streamLabel.textContent = "Reconnecting — awaiting authoritative daemon snapshot";
+            }
         });
 
         socket.addEventListener("message", (event) => {
@@ -283,8 +286,10 @@
                 return;
             }
             if (frame.type === "snapshot" && frame.snapshot) {
+                awaitingSnapshot = false;
                 applySnapshot(frame.snapshot);
             } else if (frame.type === "event" && frame.event) {
+                if (awaitingSnapshot) return;
                 setConnected(true, frame.event.timestamp_ms, frame.event.sequence);
                 appendConversationEvent(frame.event);
                 if (frame.event.kind && frame.event.kind.type === "state_changed") {
@@ -311,11 +316,13 @@
         });
 
         socket.addEventListener("close", () => {
+            awaitingSnapshot = true;
             setConnected(false, null, lastSequence);
             scheduleReconnect();
         });
 
         socket.addEventListener("error", () => {
+            awaitingSnapshot = true;
             setConnected(false, null, lastSequence);
         });
     }
@@ -487,6 +494,10 @@
                             }
                         }
                     }
+                }
+                if (event.key === "Enter" && !input.value.trim()) {
+                    event.preventDefault();
+                    setFeedback("Type a /command or click the submit button to execute the selected approved action.");
                 }
             });
         }
