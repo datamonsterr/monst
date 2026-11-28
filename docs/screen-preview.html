@@ -1,0 +1,3344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monst — UI Screen Map &amp; Design Preview</title>
+<style>
+  :root {
+    /* Warm off-white archival paper & ink palette with craft teal accent */
+    --bg-page: #f5f1e8;
+    --bg-shell: #fbf9f4;
+    --bg-sidebar: #efeae0;
+    --bg-canvas: #fcfbf8;
+    --bg-inspector: #f4f0e6;
+    --bg-subtle: #eae4d7;
+    --bg-code: #f0ece1;
+
+    --ink: #181c1b;
+    --ink-2: #414946;
+    --ink-muted: #666e6a;
+
+    --teal: #0d6e6e;
+    --teal-hover: #095252;
+    --teal-wash: #e2f1ef;
+    --teal-border: #9bc8c3;
+
+    --ok: #176649;
+    --ok-wash: #e6f3ec;
+    --warn: #945610;
+    --warn-wash: #fcf2e1;
+    --err: #a43429;
+    --err-wash: #fbece9;
+    --neutral: #58605d;
+    --neutral-wash: #eae7df;
+
+    --line: #ddd6c8;
+    --line-strong: #c6bdb0;
+
+    --font-sans: "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --radius: 6px;
+    --radius-sm: 4px;
+    --focus-ring: 0 0 0 2px #fcfbf8, 0 0 0 4px #0d6e6e;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    background: var(--bg-page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    color: var(--ink);
+  }
+
+  a {
+    color: var(--teal);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+  a:hover { color: var(--teal-hover); }
+
+  :focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: 2px;
+    box-shadow: var(--focus-ring);
+  }
+
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 999;
+    background: var(--ink);
+    color: var(--bg-canvas);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    left: 12px;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    font-variant-numeric: tabular-nums;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .muted { color: var(--ink-muted); }
+  .small { font-size: 12px; }
+
+  /* ── Documentation Header Strip (Meta Frame, not part of app shell) ── */
+  .doc-bar {
+    background: var(--ink);
+    color: #f3efe6;
+    padding: 8px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+    font-size: 12.5px;
+    border-bottom: 1px solid #2c3330;
+  }
+  .doc-bar__left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .doc-bar__title {
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+  }
+  .doc-bar__note {
+    color: #c8c4ba;
+  }
+  .doc-bar a {
+    color: #7cd4ce;
+  }
+  .doc-bar a:hover {
+    color: #b4eae6;
+  }
+  .doc-bar__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .doc-btn {
+    appearance: none;
+    background: #282e2c;
+    color: #f3efe6;
+    border: 1px solid #444d49;
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .doc-btn:hover { background: #333b38; color: #fff; }
+  .doc-btn[aria-pressed="true"] {
+    background: var(--teal);
+    border-color: #2c9898;
+    color: #ffffff;
+  }
+  .doc-btn:focus-visible {
+    outline: 2px solid #7cd4ce;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  /* ── Outer Preview Stage (handles Desktop 3-pane and optional Phone frame preview) ── */
+  .stage-wrap {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    padding: 0;
+  }
+  body.preview-phone .stage-wrap {
+    padding: 20px 16px 36px;
+    background: #e6e0d3;
+  }
+
+  /* ── Monst App Shell: 3-Pane Desktop (Sidebar | Spec Canvas | Context Inspector) ── */
+  .app-shell {
+    width: 100%;
+    min-height: calc(100vh - 41px);
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr) 336px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "topbar topbar topbar"
+      "sidebar canvas inspector";
+    background: var(--bg-shell);
+  }
+
+  /* Simulated 390px phone shell when preview-phone toggle is active on desktop */
+  body.preview-phone .app-shell {
+    width: 390px;
+    max-width: 100%;
+    min-height: 820px;
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(24, 28, 27, 0.12);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "topbar"
+      "mobileviews"
+      "canvas"
+      "inspector";
+  }
+
+  /* ── Shell Topbar (t3code-inspired workspace bar, Monst spec-centered identity) ── */
+  .shell-topbar {
+    grid-area: topbar;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--line);
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 46px;
+  }
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: var(--teal);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .brand-name {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-size: 14px;
+  }
+  .daemon-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .dot--ok { background: var(--ok); }
+  .dot--warn { background: var(--warn); }
+  .dot--err { background: var(--err); }
+  .dot--teal { background: var(--teal); }
+
+  .topbar-context {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .topbar-crumb {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .topbar-crumb strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Views toggle button (visible on mobile / phone layout) */
+  .views-toggle-btn {
+    display: none;
+    appearance: none;
+    background: var(--bg-canvas);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    align-items: center;
+    gap: 6px;
+  }
+  .views-toggle-btn[aria-expanded="true"] {
+    background: var(--teal-wash);
+    border-color: var(--teal);
+    color: var(--teal-hover);
+  }
+
+  /* ── Left Project & Map Sidebar ── */
+  .project-sidebar {
+    grid-area: sidebar;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--line);
+    padding: 12px 10px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sidebar-section-label {
+    font-size: 11px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    padding: 0 8px;
+    margin: 0 0 6px;
+  }
+
+  .project-switcher {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .project-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    border: 1px solid transparent;
+  }
+  .project-row:hover {
+    background: rgba(24, 28, 27, 0.04);
+    color: var(--ink);
+  }
+  .project-row.is-active {
+    background: var(--bg-canvas);
+    border-color: var(--line);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .project-row__meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav-group + .nav-group {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .nav-link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    border-left: 2px solid transparent;
+  }
+  .nav-link:hover {
+    background: rgba(13, 110, 110, 0.06);
+    color: var(--ink);
+  }
+  .nav-link[aria-current="page"] {
+    background: var(--bg-canvas);
+    color: var(--teal-hover);
+    font-weight: 600;
+    border-left-color: var(--teal);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .nav-link__tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  /* ── Mobile Views Bar (hidden on desktop, shown on phone) ── */
+  .mobile-views-drawer {
+    grid-area: mobileviews;
+    display: none;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 12px;
+  }
+  .mobile-views-drawer.is-open {
+    display: block;
+  }
+  .app-shell:has(.mobile-views-drawer.is-open) .mobile-views-strip {
+    display: none;
+  }
+  .mobile-views-strip {
+    display: none;
+    grid-area: mobileviews;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--line);
+    padding: 6px 12px;
+    gap: 6px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .mobile-views-strip a {
+    display: inline-block;
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    text-decoration: none;
+    color: var(--ink-2);
+    background: var(--bg-canvas);
+    border: 1px solid var(--line);
+  }
+  .mobile-views-strip a[aria-current="page"] {
+    border-color: var(--teal);
+    background: var(--teal-wash);
+    color: var(--teal-hover);
+    font-weight: 600;
+  }
+
+  /* ── Center Spec Canvas ── */
+  .spec-canvas {
+    grid-area: canvas;
+    background: var(--bg-canvas);
+    padding: 20px 24px 36px;
+    overflow-y: auto;
+    min-width: 0;
+  }
+
+  .view-section {
+    display: none;
+    max-width: 920px;
+    margin: 0 auto;
+  }
+  .view-section.is-active {
+    display: block;
+  }
+  /* Pure CSS :target fallback when JS isn't used or direct hash navigation occurs */
+  .view-section:target {
+    display: block;
+  }
+  body.show-all-views .view-section {
+    display: block;
+    padding-bottom: 40px;
+    margin-bottom: 40px;
+    border-bottom: 2px solid var(--line);
+  }
+
+  .view-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 20px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .view-kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--teal);
+    margin: 0 0 4px;
+  }
+  .view-title {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    font-weight: 680;
+  }
+  .view-subtitle {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    max-width: 64ch;
+  }
+  .view-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* ── Reusable Architectural Surface Primitives ── */
+  .btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg-canvas);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 550;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .btn:hover { background: var(--bg-subtle); }
+  .btn--primary {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #fff;
+  }
+  .btn--primary:hover { background: var(--teal-hover); color: #fff; }
+  .btn--danger {
+    color: var(--err);
+    border-color: #dfb7b2;
+    background: var(--err-wash);
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .panel {
+    background: var(--bg-shell);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .panel--accent {
+    border-left: 3px solid var(--teal);
+  }
+  .panel--warn {
+    border-left: 3px solid var(--warn);
+    background: #fdf9f1;
+  }
+  .panel--err {
+    border-left: 3px solid var(--err);
+    background: #fdf6f5;
+  }
+  .panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .panel__title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: var(--bg-shell);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+  }
+  .kpi__label {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin: 0 0 4px;
+  }
+  .kpi__value {
+    font-size: 19px;
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  .kpi__delta {
+    font-size: 11.5px;
+    color: var(--ink-2);
+    margin: 2px 0 0;
+  }
+
+  /* Tables */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg-canvas);
+    margin-bottom: 14px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: 0; }
+  th {
+    background: var(--bg-subtle);
+    font-weight: 650;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  /* Inline state text (replaces filler badge soup) */
+  .state {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .state--ok { color: var(--ok); }
+  .state--warn { color: var(--warn); }
+  .state--err { color: var(--err); }
+  .state--teal { color: var(--teal); }
+  .state--muted { color: var(--neutral); }
+
+  /* Dual Progress Bars (Claimed vs Verified) */
+  .progress-pair {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .progress-line {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) 48px;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+  }
+  .progress-track {
+    height: 7px;
+    background: var(--bg-subtle);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill--claimed {
+    height: 100%;
+    background: #8ea5a2;
+  }
+  .progress-fill--verified {
+    height: 100%;
+    background: var(--teal);
+  }
+  .progress-fill--warn {
+    height: 100%;
+    background: var(--warn);
+  }
+
+  /* Search / Inputs */
+  .input-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .field {
+    flex: 1 1 220px;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-canvas);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+  }
+  textarea.field {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  /* Code / Spec block */
+  .code-block {
+    background: var(--bg-code);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.8px;
+    line-height: 1.5;
+    overflow-x: auto;
+    margin: 0;
+    white-space: pre;
+  }
+
+  /* SVG Diagram Container */
+  .diagram-frame {
+    background: var(--bg-canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 10px;
+    overflow-x: auto;
+    margin-bottom: 14px;
+  }
+  .diagram-frame svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-width: 540px;
+  }
+
+  /* ── Right Context Inspector ── */
+  .context-inspector {
+    grid-area: inspector;
+    background: var(--bg-inspector);
+    border-left: 1px solid var(--line);
+    padding: 14px 14px 24px;
+    overflow-y: auto;
+  }
+  .inspector-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .inspector-head h2 {
+    margin: 0;
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+  }
+  .inspector-panel {
+    display: none;
+  }
+  .inspector-panel.is-active {
+    display: block;
+  }
+  .kv-list {
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--line);
+  }
+  .kv-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+  }
+  .kv-list span:first-child { color: var(--ink-muted); }
+  .kv-list span:last-child { text-align: right; font-weight: 550; }
+
+  .inspector-box {
+    background: var(--bg-canvas);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 10px 11px;
+    margin-bottom: 10px;
+    font-size: 12px;
+  }
+  .inspector-box h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 650;
+  }
+
+  /* Illustrative caption footer inside views */
+  .illustrative-foot {
+    margin-top: 16px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line-strong);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Design Screen Wireframe (MonstDesign) */
+  .design-mock {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: #fffdf9;
+    padding: 14px;
+    position: relative;
+  }
+  .pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--teal);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-left: 6px;
+  }
+  .pin--warn { background: var(--warn); }
+
+  /* ── Responsive One-Column Phone Layout (<= 960px or preview-phone) ── */
+  @media (max-width: 960px) {
+    .app-shell {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "topbar"
+        "mobileviews"
+        "canvas"
+        "inspector";
+      min-height: 0;
+    }
+    .project-sidebar {
+      display: none;
+    }
+    .views-toggle-btn {
+      display: inline-flex;
+    }
+    .mobile-views-strip {
+      display: flex;
+    }
+    .spec-canvas {
+      padding: 14px 14px 24px;
+    }
+    .context-inspector {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      padding: 14px;
+    }
+    .grid-2, .grid-3, .grid-4 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .topbar-context .daemon-status-text {
+      display: none;
+    }
+    .brand-name,
+    .topbar-crumb > span {
+      display: none;
+    }
+    .shell-topbar {
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    .topbar-context {
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .topbar-context .btn {
+      white-space: nowrap;
+      padding: 4px 8px;
+    }
+  }
+
+  body.preview-phone .project-sidebar { display: none; }
+  body.preview-phone .views-toggle-btn { display: inline-flex; }
+  body.preview-phone .mobile-views-strip { display: flex; }
+  body.preview-phone .spec-canvas { padding: 14px 14px 24px; }
+  body.preview-phone .context-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 14px;
+  }
+  body.preview-phone .grid-2,
+  body.preview-phone .grid-3,
+  body.preview-phone .grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.preview-phone .topbar-context .daemon-status-text,
+  body.preview-phone .brand-name,
+  body.preview-phone .topbar-crumb > span {
+    display: none;
+  }
+  body.preview-phone .shell-topbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  body.preview-phone .topbar-context {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  body.preview-phone .topbar-context .btn {
+    white-space: nowrap;
+    padding: 4px 8px;
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main-canvas">Skip to spec canvas</a>
+
+<!-- Static Documentation Frame Header -->
+<header class="doc-bar" aria-label="Documentation controls">
+  <div class="doc-bar__left">
+    <span class="doc-bar__title">Monst UI Screen Map &amp; Design Preview</span>
+    <span class="doc-bar__note">Illustrative fixtures · Navigation is interactive. Sample actions are static. · Design catalog: <a href="./ui-design.md">ui-design.md</a></span>
+  </div>
+  <div class="doc-bar__controls">
+    <button type="button" class="doc-btn" id="btn-desktop-mode" aria-pressed="true">Desktop 3-Pane</button>
+    <button type="button" class="doc-btn" id="btn-phone-mode" aria-pressed="false">Phone 1-Col (390px)</button>
+    <button type="button" class="doc-btn" id="btn-all-views" aria-pressed="false">Expand All 18 Views</button>
+  </div>
+</header>
+
+<div class="stage-wrap">
+  <div class="app-shell" id="monst-shell">
+    <!-- App Shell Topbar -->
+    <div class="shell-topbar" role="banner">
+      <div class="brand-lockup">
+        <button type="button" class="views-toggle-btn" id="btn-views-menu" aria-expanded="false" aria-controls="mobile-views-drawer">
+          Views <span aria-hidden="true">▾</span>
+        </button>
+        <div class="brand-mark" aria-hidden="true">M</div>
+        <span class="brand-name">Monst</span>
+        <span class="topbar-crumb" aria-label="Active location">
+          <span class="muted">/</span>
+          <strong id="active-project-label">acme-checkout</strong>
+          <span class="muted">/</span>
+          <span id="active-view-label" class="mono">Shell &amp; Project Entry</span>
+        </span>
+      </div>
+      <div class="topbar-context">
+        <span class="daemon-status" title="Local monstd connected via Unix socket / iroh">
+          <span class="dot dot--ok" aria-hidden="true"></span>
+          <span class="daemon-status-text">monstd local · 3 worktrees active</span>
+        </span>
+        <a href="#view-verdicts" class="btn small" data-nav="view-verdicts">2 Escalations</a>
+      </div>
+    </div>
+
+    <!-- Mobile Quick Views Strip & Expandable Views Drawer -->
+    <nav class="mobile-views-strip" aria-label="Quick views strip" id="mobile-views-strip">
+      <a href="#view-live-graph" data-nav="view-live-graph">Live Graph</a>
+      <a href="#view-shell" data-nav="view-shell" aria-current="page">Shell</a>
+      <a href="#view-spec-viewer" data-nav="view-spec-viewer">Spec Viewer</a>
+      <a href="#view-verdicts" data-nav="view-verdicts">Escalations (2)</a>
+      <a href="#view-checkpoints" data-nav="view-checkpoints">Checkpoints</a>
+      <a href="#view-sessions" data-nav="view-sessions">Sessions</a>
+      <a href="#view-evidence" data-nav="view-evidence">Evidence</a>
+      <a href="#view-milestones" data-nav="view-milestones">Milestones</a>
+      <a href="#view-pairing" data-nav="view-pairing">Pairing</a>
+    </nav>
+
+    <nav class="mobile-views-drawer" id="mobile-views-drawer" aria-label="All Monst views">
+      <p class="sidebar-section-label">All views</p>
+      <div class="grid-2" id="mobile-views-grid">
+        <a class="nav-link" href="#view-shell" data-nav="view-shell">Shell &amp; Project Entry <span class="nav-link__tag">M2</span></a>
+        <a class="nav-link" href="#view-spec-viewer" data-nav="view-spec-viewer">Spec Viewer &amp; Links <span class="nav-link__tag">M2</span></a>
+        <a class="nav-link" href="#view-monstin-qa" data-nav="view-monstin-qa">MonstIn Q&amp;A &amp; Critic <span class="nav-link__tag">M3</span></a>
+        <a class="nav-link" href="#view-editor-grid" data-nav="view-editor-grid">Editor, State Grid &amp; Approval <span class="nav-link__tag">M3</span></a>
+        <a class="nav-link" href="#view-milestones" data-nav="view-milestones">Milestones, Deps &amp; Deferrals <span class="nav-link__tag">M3</span></a>
+        <a class="nav-link" href="#view-evidence" data-nav="view-evidence">Evidence Dashboard &amp; Drift <span class="nav-link__tag">M4</span></a>
+        <a class="nav-link" href="#view-live-graph" data-nav="view-live-graph">Live Orchestrator Graph <span class="nav-link__tag">M5</span></a>
+        <a class="nav-link" href="#view-checkpoints" data-nav="view-checkpoints">Checkpoints &amp; Claimed/Verified <span class="nav-link__tag">M5</span></a>
+        <a class="nav-link" href="#view-sessions" data-nav="view-sessions">Sessions Start / Pause / Resume <span class="nav-link__tag">M5</span></a>
+        <a class="nav-link" href="#view-verdicts" data-nav="view-verdicts">Hidden Verdicts &amp; Escalations <span class="nav-link__tag">M6</span></a>
+        <a class="nav-link" href="#view-pairing" data-nav="view-pairing">Pairing &amp; Mobile Shell <span class="nav-link__tag">M8</span></a>
+        <a class="nav-link" href="#view-skills-routing" data-nav="view-skills-routing">Skills, Routing &amp; Metrics <span class="nav-link__tag">M9</span></a>
+        <a class="nav-link" href="#view-accounts-secrets" data-nav="view-accounts-secrets">Accounts, Secrets &amp; Audit <span class="nav-link__tag">M9</span></a>
+        <a class="nav-link" href="#view-ci-billing" data-nav="view-ci-billing">CI, Billing &amp; Alerts <span class="nav-link__tag">M10</span></a>
+        <a class="nav-link" href="#view-portfolio" data-nav="view-portfolio">Multi-Project Portfolio <span class="nav-link__tag">M10</span></a>
+        <a class="nav-link" href="#view-design" data-nav="view-design">Design Annotation &amp; Diff <span class="nav-link__tag">M10</span></a>
+        <a class="nav-link" href="#view-infra" data-nav="view-infra">Infra Plan &amp; Stress Results <span class="nav-link__tag">M11</span></a>
+        <a class="nav-link" href="#view-cloud" data-nav="view-cloud">Cloud Collab &amp; Permissions <span class="nav-link__tag">M11</span></a>
+      </div>
+    </nav>
+
+    <!-- Left Pane: Project Sidebar & Grouped Screen Map -->
+    <aside class="project-sidebar" aria-label="Projects and screen map">
+      <div>
+        <p class="sidebar-section-label">Workspaces</p>
+        <div class="project-switcher">
+          <a href="#view-shell" class="project-row is-active" data-nav="view-shell" data-project="acme-checkout">
+            <span>acme-checkout</span>
+            <span class="project-row__meta">18/24 AC</span>
+          </a>
+          <a href="#view-spec-viewer" class="project-row" data-nav="view-spec-viewer" data-project="monst-core">
+            <span>monst-core</span>
+            <span class="project-row__meta">31/34 AC</span>
+          </a>
+          <a href="#view-portfolio" class="project-row" data-nav="view-portfolio" data-project="all-projects">
+            <span>All Projects (4)</span>
+            <span class="project-row__meta">Portfolio</span>
+          </a>
+        </div>
+      </div>
+
+      <nav aria-label="Monst screen groups">
+        <div class="nav-group">
+          <p class="sidebar-section-label">Core &amp; Specs</p>
+          <a class="nav-link" href="#view-shell" data-nav="view-shell" aria-current="page">
+            <span>Shell &amp; Project Entry</span><span class="nav-link__tag">M2</span>
+          </a>
+          <a class="nav-link" href="#view-spec-viewer" data-nav="view-spec-viewer">
+            <span>Spec Viewer &amp; Links</span><span class="nav-link__tag">M2</span>
+          </a>
+          <a class="nav-link" href="#view-monstin-qa" data-nav="view-monstin-qa">
+            <span>MonstIn Q&amp;A &amp; Critic</span><span class="nav-link__tag">M3</span>
+          </a>
+          <a class="nav-link" href="#view-editor-grid" data-nav="view-editor-grid">
+            <span>Editor, State Grid &amp; Approval</span><span class="nav-link__tag">M3</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-section-label">Planning &amp; Evidence</p>
+          <a class="nav-link" href="#view-milestones" data-nav="view-milestones">
+            <span>Milestones, Deps &amp; Deferrals</span><span class="nav-link__tag">M3</span>
+          </a>
+          <a class="nav-link" href="#view-evidence" data-nav="view-evidence">
+            <span>Evidence Dashboard &amp; Drift</span><span class="nav-link__tag">M4</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-section-label">Orchestration &amp; Loop</p>
+          <a class="nav-link" href="#view-live-graph" data-nav="view-live-graph">
+            <span>Live Orchestrator Graph</span><span class="nav-link__tag">M5</span>
+          </a>
+          <a class="nav-link" href="#view-checkpoints" data-nav="view-checkpoints">
+            <span>Checkpoints &amp; Progress</span><span class="nav-link__tag">M5</span>
+          </a>
+          <a class="nav-link" href="#view-sessions" data-nav="view-sessions">
+            <span>Sessions Start/Pause/Resume</span><span class="nav-link__tag">M5</span>
+          </a>
+          <a class="nav-link" href="#view-verdicts" data-nav="view-verdicts">
+            <span>Hidden Verdicts &amp; Escalations</span><span class="nav-link__tag">M6</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-section-label">Remote &amp; Governance</p>
+          <a class="nav-link" href="#view-pairing" data-nav="view-pairing">
+            <span>Pairing &amp; Mobile Shell</span><span class="nav-link__tag">M8</span>
+          </a>
+          <a class="nav-link" href="#view-skills-routing" data-nav="view-skills-routing">
+            <span>Skills, Routing &amp; Metrics</span><span class="nav-link__tag">M9</span>
+          </a>
+          <a class="nav-link" href="#view-accounts-secrets" data-nav="view-accounts-secrets">
+            <span>Accounts, Secrets &amp; Audit</span><span class="nav-link__tag">M9</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-section-label">Ops &amp; Design</p>
+          <a class="nav-link" href="#view-ci-billing" data-nav="view-ci-billing">
+            <span>CI, Billing &amp; Alerts</span><span class="nav-link__tag">M10</span>
+          </a>
+          <a class="nav-link" href="#view-portfolio" data-nav="view-portfolio">
+            <span>Multi-Project Portfolio</span><span class="nav-link__tag">M10</span>
+          </a>
+          <a class="nav-link" href="#view-design" data-nav="view-design">
+            <span>Design Annotation &amp; Diff</span><span class="nav-link__tag">M10</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-section-label">Infra &amp; Cloud</p>
+          <a class="nav-link" href="#view-infra" data-nav="view-infra">
+            <span>Infra Plan &amp; Stress Results</span><span class="nav-link__tag">M11</span>
+          </a>
+          <a class="nav-link" href="#view-cloud" data-nav="view-cloud">
+            <span>Cloud Collab &amp; Permissions</span><span class="nav-link__tag">M11</span>
+          </a>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Center Pane: Spec Canvas -->
+    <main class="spec-canvas" id="main-canvas" tabindex="-1">
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 1: Shell & Project Entry
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section is-active" id="view-shell" tabindex="-1" aria-labelledby="h-shell">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M2 · Project entry</p>
+            <h1 class="view-title" id="h-shell">Workspace Entry &amp; Spec Triage</h1>
+            <p class="view-subtitle">Single local <span class="mono">monstd</span> daemon entry. Shows where human judgment is required (pending spec approvals, escalations, infra diffs) before anything else.</p>
+          </div>
+          <div class="view-actions">
+            <a href="#view-monstin-qa" class="btn btn--primary" data-nav="view-monstin-qa">New Spec via MonstIn</a>
+            <a href="#view-pairing" class="btn" data-nav="view-pairing">Pair Device</a>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <p class="kpi__label">Human Attention Queue</p>
+            <p class="kpi__value num">4</p>
+            <p class="kpi__delta">2 escalations · 1 spec · 1 infra diff</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Verified Criteria (7d)</p>
+            <p class="kpi__value num">49 / 58</p>
+            <p class="kpi__delta">Hidden tests passing across 2 repos</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Cost / Verified Criterion</p>
+            <p class="kpi__value num">$0.41</p>
+            <p class="kpi__delta">$12.30 model spend ÷ 30 criteria that passed hidden tests and stayed bug-free for 30 days</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Trace Recall</p>
+            <p class="kpi__value num">94.2%</p>
+            <p class="kpi__delta">Target floor: &gt; 90%</p>
+          </div>
+        </div>
+
+        <div class="panel panel--accent">
+          <div class="panel__head">
+            <h2 class="panel__title">Needs Human Judgment Now</h2>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th>Handle / Subject</th>
+                  <th>Reason</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="state state--warn">● Escalation</span></td>
+                  <td><span class="mono">E3.TS2.T7.AC3</span> · Retry after 429</td>
+                  <td>Worker &amp; hidden test disagree on <span class="mono">Retry-After</span> header precedence</td>
+                  <td><a href="#view-verdicts" data-nav="view-verdicts">Arbitrate</a></td>
+                </tr>
+                <tr>
+                  <td><span class="state state--warn">● Escalation</span></td>
+                  <td><span class="mono">E3.TS4.T2.AC1</span> · Refund partial tax</td>
+                  <td>Rounding rule omitted in tech spec revision 2</td>
+                  <td><a href="#view-verdicts" data-nav="view-verdicts">Arbitrate</a></td>
+                </tr>
+                <tr>
+                  <td><span class="state state--teal">● Spec Gate</span></td>
+                  <td><span class="mono">E4.TS1</span> · Webhook Signing</td>
+                  <td>12/12 state grid cells defined and gap review cleared</td>
+                  <td><a href="#view-editor-grid" data-nav="view-editor-grid">Review &amp; Approve</a></td>
+                </tr>
+                <tr>
+                  <td><span class="state state--err">● Infra Diff</span></td>
+                  <td><span class="mono">NFR-PERF-2</span> · Redis Pool</td>
+                  <td>OpenTofu plan adds 2 read replicas (+$48/mo)</td>
+                  <td><a href="#view-infra" data-nav="view-infra">Inspect Plan</a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Registered Projects on <span class="mono">monstd</span></h2>
+            <span class="small muted">SQLite WAL store · <span class="mono">/var/lib/monst/graph.db</span></span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Project</th>
+                  <th>Repo Path</th>
+                  <th>Active Spec Focus</th>
+                  <th>Workers</th>
+                  <th>Verified</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><a href="#view-spec-viewer" data-nav="view-spec-viewer"><strong>acme-checkout</strong></a></td>
+                  <td class="mono">~/src/acme-checkout</td>
+                  <td class="mono">E3.TS2 · Payments</td>
+                  <td>3 running (worktrees)</td>
+                  <td class="num">18 / 24 AC</td>
+                </tr>
+                <tr>
+                  <td><a href="#view-spec-viewer" data-nav="view-spec-viewer"><strong>monst-core</strong></a></td>
+                  <td class="mono">~/dev/monst</td>
+                  <td class="mono">E1.TS3 · Coverage Ingest</td>
+                  <td>1 paused (rate limit)</td>
+                  <td class="num">31 / 34 AC</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot">
+          <span>Illustrative sample data · <span class="mono">monst-proto v0.1</span></span>
+          <span>Desktop: 3-pane shell · Phone: 1-column with Views switcher</span>
+        </p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 2: Spec Viewer, Search, Links & Timeline (M2)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-spec-viewer" tabindex="-1" aria-labelledby="h-spec-viewer">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M2 · Read-only viewer</p>
+            <h1 class="view-title" id="h-spec-viewer">Spec Viewer, Search, Links &amp; Timeline</h1>
+            <p class="view-subtitle">Search and browse indexed specs, linked files, commits and timeline. This fixture also shows M3 lineage, M4 coverage evidence and M6 verification events in the same reader.</p>
+          </div>
+          <div class="view-actions">
+            <a href="#view-editor-grid" class="btn" data-nav="view-editor-grid">Edit Spec (M3)</a>
+            <a href="#view-evidence" class="btn" data-nav="view-evidence">Drift Report (M4)</a>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <label for="fts-search" class="sr-only" style="position:absolute;left:-9999px">Search specs via SQLite FTS5</label>
+          <input id="fts-search" class="field mono" type="search" value="idempotent payment intent 429 retry" aria-label="Search specs via SQLite FTS5">
+          <button type="button" class="btn">FTS5 Search</button>
+          <button type="button" class="btn">spec.context Preview</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Spec Tree · <span class="mono">E3-checkout</span></h2>
+              <span class="mono small muted">ULID 01JNX7K2M9A4</span>
+            </div>
+            <ul style="list-style:none;margin:0;padding:0;font-size:12.5px">
+              <li style="padding:4px 0"><strong>E3</strong> · Checkout Flow <span class="state state--ok">approved</span></li>
+              <li style="padding:4px 0 4px 14px;border-left:1px solid var(--line)"><strong>E3.TS2</strong> · Idempotent Payments <span class="state state--teal">in loop</span></li>
+              <li style="padding:4px 0 4px 28px;border-left:1px solid var(--line)"><strong>E3.TS2.T7</strong> · Stripe Intent Retry <span class="mono muted">(rev 3)</span></li>
+              <li style="padding:4px 0 4px 42px;border-left:1px solid var(--line)"><code>E3.TS2.T7.AC1</code> Deduplicate by key <span class="state state--ok">✓ verified</span></li>
+              <li style="padding:4px 0 4px 42px;border-left:1px solid var(--line)"><code>E3.TS2.T7.AC2</code> Persist intent state <span class="state state--ok">✓ verified</span></li>
+              <li style="padding:4px 0 4px 42px;border-left:1px solid var(--line);background:var(--teal-wash)"><code>E3.TS2.T7.AC3</code> Respect Retry-After <span class="state state--warn">! escalated</span></li>
+              <li style="padding:4px 0 4px 28px;border-left:1px solid var(--line)"><strong>E3.TS2.T8</strong> · Webhook Signature <span class="state state--muted">queued</span></li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Criterion Detail · <span class="mono">E3.TS2.T7.AC3</span></h2>
+              <span class="mono small muted">specs/E3-checkout/TS2-payments.md</span>
+            </div>
+            <p style="margin:0 0 10px;font-size:13px">
+              When the upstream payment gateway returns HTTP <span class="mono">429</span> or <span class="mono">503</span>, the client retries up to 3 times with jittered exponential backoff, bounded by total request budget of 8s.
+            </p>
+            <p class="small muted" style="margin:0 0 6px">Decisions injected into <span class="mono">spec.context</span>:</p>
+            <div class="code-block">ADR-014: Use tower::retry with Idempotency-Key header
+ADR-019: Cap per-checkout gateway wall-clock at 8000ms</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Links and Source Trust</h2>
+            <span class="small muted">Coverage outranks commit trailers, tree-sitter tags, and agent claims</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>File &amp; Symbol</th>
+                  <th>Layer</th>
+                  <th>Source</th>
+                  <th>Trust</th>
+                  <th>Commit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">crates/pay/src/intent.rs :: retry_submit</td>
+                  <td>Backend</td>
+                  <td>LCOV + OTEL trace</td>
+                  <td><span class="state state--ok">● Proven (0.99)</span></td>
+                  <td class="mono">a4f91c2</td>
+                </tr>
+                <tr>
+                  <td class="mono">apps/web/checkout/submit.ts :: postIntent</td>
+                  <td>Frontend</td>
+                  <td>c8 coverage + OTEL</td>
+                  <td><span class="state state--ok">● Proven (0.96)</span></td>
+                  <td class="mono">a4f91c2</td>
+                </tr>
+                <tr>
+                  <td class="mono">crates/pay/src/backoff.rs :: jitter_ms</td>
+                  <td>Backend</td>
+                  <td>Commit trailer <span class="mono">Spec:</span></td>
+                  <td><span class="state state--teal">● High (0.85)</span></td>
+                  <td class="mono">9c10e7b</td>
+                </tr>
+                <tr>
+                  <td class="mono">crates/pay/src/metrics.rs :: inc_retry</td>
+                  <td>Backend</td>
+                  <td><span class="mono">// @spec E3.TS2.T7</span></td>
+                  <td><span class="state state--muted">● Medium (0.65)</span></td>
+                  <td class="mono">81d22a0</td>
+                </tr>
+                <tr>
+                  <td class="mono">crates/pay/src/legacy_poll.rs</td>
+                  <td>Backend</td>
+                  <td>Agent claim only (not hit in coverage)</td>
+                  <td><span class="state state--warn">! Hint / Drift</span></td>
+                  <td class="mono">b02f19e</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Spec Timeline &amp; Lineage</h2>
+            <span class="small muted">Commit history (M2) · Revision and lineage (M3)</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Event</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">14:22</td>
+                  <td>Hidden test marked stale</td>
+                  <td>Triggered by <span class="mono">E3.TS2.T7.AC3</span> rev 2 → rev 3 hash change</td>
+                </tr>
+                <tr>
+                  <td class="mono">11:05</td>
+                  <td>Lineage <span class="mono">split</span></td>
+                  <td><span class="mono">E3.TS2.T7</span> split from legacy <span class="mono">E3.TS2.T4</span> at commit <span class="mono">77ab10c</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">Yesterday</td>
+                  <td>Coverage verified</td>
+                  <td><span class="mono">cargo-llvm-cov</span> + Playwright OTEL trace linked 2 frontend + 3 backend symbols</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · Read-only viewer with later evidence</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 3: MonstIn Q&A & Gap Critic
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-monstin-qa" tabindex="-1" aria-labelledby="h-monstin-qa">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M3 · Authoring</p>
+            <h1 class="view-title" id="h-monstin-qa">MonstIn Clarification Q&amp;A &amp; Gap Critic</h1>
+            <p class="view-subtitle">Cheap-model interview loop with a completeness decider and multi-vendor gap critic ensemble before any hidden tests are generated.</p>
+          </div>
+          <div class="view-actions">
+            <a href="#view-editor-grid" class="btn btn--primary" data-nav="view-editor-grid">Open State Grid →</a>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel panel--accent">
+            <div class="panel__head">
+              <h2 class="panel__title">Active Interview · <span class="mono">E4.TS1 Webhook Signing</span></h2>
+              <span class="state state--teal">86% completeness</span>
+            </div>
+            <p class="small muted" style="margin:0 0 10px">Question 4 of ~5 (decider stops once domain checklists + error paths close)</p>
+            <p style="font-weight:600;margin:0 0 8px">When key rotation overlaps, how long should previous signing secrets remain valid for incoming webhook verification?</p>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+              <label style="display:flex;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--teal);background:var(--teal-wash);border-radius:4px">
+                <input type="radio" name="q4" checked> <span>Dual-accept for 24h window, then reject with HTTP 401 + audit event</span>
+              </label>
+              <label style="display:flex;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:4px">
+                <input type="radio" name="q4"> <span>Immediate cutover (no overlap window)</span>
+              </label>
+              <label style="display:flex;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:4px">
+                <input type="radio" name="q4"> <span>Dual-accept until manual revocation in MonstKey</span>
+              </label>
+            </div>
+            <div class="input-row" style="margin-bottom:0">
+              <input class="field" type="text" placeholder="Optional clarification note..." aria-label="Optional clarification note">
+              <button type="button" class="btn btn--primary">Record Answer</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Multi-Model Gap Critic Ensemble</h2>
+              <span class="small muted">3 vendors · Payments &amp; Auth checklists</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:10px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Gap Found</th>
+                    <th>Flagged By</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Missing replay window bound on <span class="mono">X-Signature-Timestamp</span></td>
+                    <td>DeepSeek + Claude</td>
+                    <td><span class="state state--ok">Resolved (±300s)</span></td>
+                  </tr>
+                  <tr>
+                    <td>External KMS timeout fallback undefined</td>
+                    <td>Codex + Claude</td>
+                    <td><span class="state state--warn">Open · Error rule</span></td>
+                  </tr>
+                  <tr>
+                    <td>Clock-skew logging PII check</td>
+                    <td>Privacy checklist</td>
+                    <td><span class="state state--ok">Resolved</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small muted" style="margin:0">Rule: every external call requires an explicit timeout, retry, and failure behavior before approval.</p>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstIn</span><span>Output: Spec Markdown + State Grid + Visual Review Deck</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 4: Editor, State Grid & Approval (M3)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-editor-grid" tabindex="-1" aria-labelledby="h-editor-grid">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M3 · Authoring and approval</p>
+            <h1 class="view-title" id="h-editor-grid">Spec Editor, State-by-Event Grid &amp; Approval</h1>
+            <p class="view-subtitle">Review diagrams and state grids before approving a revision. Empty cells mark undefined behavior. Changing a criterion makes its hidden tests stale.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Split / Merge Node</button>
+            <button type="button" class="btn btn--primary">Approve Revision 4</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">State-by-Event Grid · <span class="mono">E4.TS1 Webhook Verification</span></h2>
+            <span class="state state--warn">1 undefined cell blocks approval</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>State \ Event</th>
+                  <th>Valid Sig (t ≤ 300s)</th>
+                  <th>Stale Timestamp</th>
+                  <th>Rotated Key (≤ 24h)</th>
+                  <th>KMS Timeout</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Pending</strong></td>
+                  <td>Verify → <span class="mono">Accepted (200)</span></td>
+                  <td>Reject → <span class="mono">401 stale_ts</span></td>
+                  <td>Verify prev key → <span class="mono">200</span></td>
+                  <td style="background:var(--warn-wash)"><span class="state state--warn">EMPTY — Define</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Accepted</strong></td>
+                  <td>Idempotent noop → <span class="mono">200</span></td>
+                  <td>Reject → <span class="mono">401 stale_ts</span></td>
+                  <td>Idempotent noop → <span class="mono">200</span></td>
+                  <td>Return cached → <span class="mono">200</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Revoked</strong></td>
+                  <td>Reject → <span class="mono">403 key_revoked</span></td>
+                  <td>Reject → <span class="mono">401 stale_ts</span></td>
+                  <td>Reject → <span class="mono">403 key_revoked</span></td>
+                  <td>Fail closed → <span class="mono">503</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Spec Markdown Source · <span class="mono">specs/E4/TS1.md</span></h2>
+              <span class="small muted">Git remains source of truth</span>
+            </div>
+            <textarea class="field" rows="8" aria-label="Spec markdown editor">---
+id: 01JNX9R4P2Q8
+handle: E4.TS1
+status: draft_rev_4
+---
+### E4.TS1.T2.AC1 — Dual-key rotation window
+Accept signatures from the prior secret for 24h after rotation.
+### E4.TS1.T2.AC2 — KMS timeout fallback
+TODO: define fallback when KMS exceeds 400ms in Pending state.</textarea>
+          </div>
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Revision &amp; Lineage Controls</h2>
+              <span class="small muted">Revisions create content hashes</span>
+            </div>
+            <ul style="margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:6px">
+              <li><strong>Hash change effect:</strong> Editing <span class="mono">AC2</span> queues regeneration of hidden test <span class="mono">HT-049</span>.</li>
+              <li><strong>Lineage edge:</strong> <span class="mono">E4.TS1.T2</span> can split into <span class="mono">T2a</span> + <span class="mono">T2b</span> without losing coverage history.</li>
+              <li><strong>Approval gate:</strong> Blocked until the highlighted <span class="mono">Pending × KMS Timeout</span> cell is filled.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · M3 Editor</span><span>Empty state-grid cells prevent blind-test ambiguity</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 5: Milestones, Dependencies & Deferrals (MonstRA)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-milestones" tabindex="-1" aria-labelledby="h-milestones">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M3 · Planning</p>
+            <h1 class="view-title" id="h-milestones">Milestones, Task Dependencies &amp; Deferrals</h1>
+            <p class="view-subtitle">Progress is computed strictly from verified hidden-test criteria, never manual checkboxes. Deferrals require an explicit reason and human approver.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Sync GitHub / Linear</button>
+            <button type="button" class="btn btn--primary">Propose Deferral</button>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">M3 · Authoring Gate</h2>
+              <span class="state state--ok">Passed</span>
+            </div>
+            <p class="kpi__value num">14 / 14 AC</p>
+            <p class="small muted" style="margin:4px 0 0">Gate: M4 specs authored via MonstIn &amp; approved in UI</p>
+          </div>
+          <div class="panel panel--accent">
+            <div class="panel__head">
+              <h2 class="panel__title">M4 · Evidence Gate</h2>
+              <span class="state state--teal">Active · 82%</span>
+            </div>
+            <p class="kpi__value num">18 / 22 AC</p>
+            <p class="small muted" style="margin:4px 0 0">Gate: Trace recall ≥ 90% on repo (currently 94.2%)</p>
+          </div>
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">M5 · Monstrator Gate</h2>
+              <span class="state state--muted">Queued</span>
+            </div>
+            <p class="kpi__value num">0 / 16 AC</p>
+            <p class="small muted" style="margin:4px 0 0">Gate: Account failover resumes from snapshot</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Task Dependency Graph (<span class="mono">task_dependency</span>)</h2>
+            <span class="small muted">Scheduler reads both MonstRA dependencies &amp; MonsTrace file-conflict edges</span>
+          </div>
+          <div class="diagram-frame" style="margin-bottom:0">
+            <svg viewBox="0 0 740 165" role="img" aria-label="Task dependency diagram showing T3 blocking T7 and parallel independent tasks">
+              <defs>
+                <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d6e6e"/>
+                </marker>
+                <marker id="arr-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#945610"/>
+                </marker>
+              </defs>
+              <rect x="16" y="20" width="150" height="52" rx="6" fill="#e6f3ec" stroke="#176649"/>
+              <text x="28" y="42" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">T3 · Intent API</text>
+              <text x="28" y="60" font-size="11" fill="#176649">Verified (4/4 AC)</text>
+
+              <line x1="166" y1="46" x2="248" y2="46" stroke="#0d6e6e" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+              <text x="180" y="38" font-size="10" fill="#414946">api shape</text>
+
+              <rect x="252" y="20" width="175" height="52" rx="6" fill="#e2f1ef" stroke="#0d6e6e" stroke-width="1.5"/>
+              <text x="264" y="42" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">T7 · Retry Client</text>
+              <text x="264" y="60" font-size="11" fill="#0d6e6e">Running · 2/3 AC verified</text>
+
+              <line x1="427" y1="46" x2="508" y2="46" stroke="#0d6e6e" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+              <text x="442" y="38" font-size="10" fill="#414946">order</text>
+
+              <rect x="512" y="20" width="206" height="52" rx="6" fill="#f0ece1" stroke="#c6bdb0"/>
+              <text x="524" y="42" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">T9 · Checkout E2E UI</text>
+              <text x="524" y="60" font-size="11" fill="#666e6a">Waiting on T7 + T8</text>
+
+              <rect x="252" y="98" width="175" height="50" rx="6" fill="#fcfbf8" stroke="#945610"/>
+              <text x="264" y="119" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">T8 · Webhook Audit</text>
+              <text x="264" y="137" font-size="11" fill="#945610">Parallel OK (no file overlap)</text>
+              <path d="M 427 123 L 480 123 L 480 60 L 508 60" fill="none" stroke="#945610" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-warn)"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Approved Criterion Deferrals (<span class="mono">milestone_item</span>)</h2>
+            <span class="small muted">Auditable trail when scope moves to a later gate</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Criterion</th>
+                  <th>Moved</th>
+                  <th>Deferral Reason</th>
+                  <th>Approved By</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">E3.TS2.T7.AC4</td>
+                  <td class="mono">M4 → M5</td>
+                  <td>Multi-currency rounding table awaits finance sign-off</td>
+                  <td>@dat · 2026-11-27</td>
+                </tr>
+                <tr>
+                  <td class="mono">E3.TS4.T1.AC2</td>
+                  <td class="mono">M4 → M6</td>
+                  <td>Requires isolated sandbox runner in MonstLoop v1</td>
+                  <td>@dat · 2026-11-26</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstRA</span><span>External sync: GitHub Issues &amp; Linear read-mirror</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 6: Evidence Dashboard & Drift Alerts (M4)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-evidence" tabindex="-1" aria-labelledby="h-evidence">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M4 · Evidence</p>
+            <h1 class="view-title" id="h-evidence">Spec Evidence Dashboard &amp; Drift Alerts</h1>
+            <p class="view-subtitle">Proves which files truly serve each spec via runtime coverage (<span class="mono">llvm-cov</span>, <span class="mono">c8</span>) and flags disagreement, orphan symbols, and architectural duplication.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Re-ingest LCOV</button>
+            <button type="button" class="btn btn--primary">Triage 3 Drift Alerts</button>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <p class="kpi__label">Trace Recall</p>
+            <p class="kpi__value num">94.2%</p>
+            <p class="kpi__delta">Coverage files already statically linked</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Drift Alerts</p>
+            <p class="kpi__value num" style="color:var(--warn)">3</p>
+            <p class="kpi__delta">Merge-queue blocked until resolved</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Orphan Symbols</p>
+            <p class="kpi__value num">7</p>
+            <p class="kpi__delta">Functions with zero spec links</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Duplication Trend</p>
+            <p class="kpi__value num">1.4%</p>
+            <p class="kpi__delta">Flat across last 18 merged specs (<span class="mono">jscpd</span>)</p>
+          </div>
+        </div>
+
+        <div class="panel panel--warn">
+          <div class="panel__head">
+            <h2 class="panel__title">Active Drift &amp; Orphan Alerts</h2>
+            <span class="small muted">Coverage evidence overrides agent claims</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Severity</th>
+                  <th>Spec / Symbol</th>
+                  <th>Mismatch Observed</th>
+                  <th>Resolution</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="state state--err">● Block</span></td>
+                  <td class="mono">E3.TS2.T7 · legacy_poll.rs</td>
+                  <td>Agent claimed link, but 0 lines executed by <span class="mono">E3.TS2.T7</span> tests</td>
+                  <td>Drop stale claim or add test coverage</td>
+                </tr>
+                <tr>
+                  <td><span class="state state--warn">● Drift</span></td>
+                  <td class="mono">E3.TS2.T7 · currency_map.rs</td>
+                  <td>Executed by hidden test, missing <span class="mono">Spec:</span> trailer &amp; tag</td>
+                  <td>Promote coverage link to <span class="mono">Proven</span></td>
+                </tr>
+                <tr>
+                  <td><span class="state state--muted">● Orphan</span></td>
+                  <td class="mono">crates/pay/src/tmp_fmt.rs :: fmt_cents</td>
+                  <td>Unlinked helper duplicates <span class="mono">money::format</span></td>
+                  <td>Deduplicate against shared-module index</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Spec Health Matrix</h2>
+            <span class="small muted">Bugs, churn, coverage, blast radius by epic</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Spec</th>
+                  <th>Coverage</th>
+                  <th>Open / 30d Bugs</th>
+                  <th>Churn (commits)</th>
+                  <th>Blast Radius</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">E3.TS2 · Payments</td>
+                  <td class="num">91%</td>
+                  <td class="num">1 / 3</td>
+                  <td class="num">14</td>
+                  <td>8 files · 2 services</td>
+                </tr>
+                <tr>
+                  <td class="mono">E1.TS1 · Spec Graph</td>
+                  <td class="num">96%</td>
+                  <td class="num">0 / 1</td>
+                  <td class="num">6</td>
+                  <td>5 files · core only</td>
+                </tr>
+                <tr>
+                  <td class="mono">E4.TS1 · Webhooks</td>
+                  <td class="num">84%</td>
+                  <td class="num">0 / 0</td>
+                  <td class="num">4</td>
+                  <td>3 files · isolated</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonsTrace M4</span><span>LCOV + c8 + jscpd erosion check</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 7: Live Orchestrator Graph View (M5 — Default Phone View)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-live-graph" tabindex="-1" aria-labelledby="h-live-graph">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M5 · Orchestration · M8 handset home</p>
+            <h1 class="view-title" id="h-live-graph">Live Orchestrator Graph</h1>
+            <p class="view-subtitle">Track active tasks and compare claimed checkpoints with verified criteria. The graph shows dependencies and file conflicts.</p>
+          </div>
+          <div class="view-actions">
+            <a href="#view-sessions" class="btn" data-nav="view-sessions">Session controls</a>
+            <a href="#view-checkpoints" class="btn btn--primary" data-nav="view-checkpoints">Inspect Checkpoints</a>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Payment retry · <span class="mono">E3.TS2.T7</span></h2>
+              <span class="state state--warn">Paused for escalation</span>
+            </div>
+            <div class="progress-pair">
+              <div class="progress-line">
+                <span>Claimed</span>
+                <div class="progress-track"><div class="progress-fill--claimed" style="width:80%"></div></div>
+                <span class="mono num">4 / 5</span>
+              </div>
+              <div class="progress-line">
+                <span>Verified</span>
+                <div class="progress-track"><div class="progress-fill--verified" style="width:67%"></div></div>
+                <span class="mono num">2 / 3</span>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Webhook signing · <span class="mono">E3.TS2.T8</span></h2>
+              <span class="state state--teal">Running · iter 2/6</span>
+            </div>
+            <div class="progress-pair">
+              <div class="progress-line">
+                <span>Claimed</span>
+                <div class="progress-track"><div class="progress-fill--claimed" style="width:50%"></div></div>
+                <span class="mono num">2 / 4</span>
+              </div>
+              <div class="progress-line">
+                <span>Verified</span>
+                <div class="progress-track"><div class="progress-fill--verified" style="width:33%"></div></div>
+                <span class="mono num">1 / 3</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="diagram-frame" role="region" aria-label="Scrollable orchestration diagram" tabindex="0">
+          <svg viewBox="0 0 790 270" role="img" aria-label="Live orchestrator graph showing spec nodes, attached agents, conflict edges, and overseer status">
+            <!-- Dependency & conflict edges -->
+            <line x1="238" y1="78" x2="320" y2="78" stroke="#0d6e6e" stroke-width="2"/>
+            <line x1="238" y1="195" x2="320" y2="195" stroke="#a43429" stroke-width="1.8" stroke-dasharray="5 3"/>
+            <text x="279" y="177" text-anchor="middle" font-size="10" fill="#a43429">file conflict:</text>
+            <text x="279" y="189" text-anchor="middle" font-family="monospace" font-size="10" fill="#a43429">intent.rs</text>
+            <path d="M 545 78 L 570 78 L 570 134 L 585 134" fill="none" stroke="#c6bdb0" stroke-width="1.5"/>
+
+            <!-- Node 1: T3 Completed -->
+            <rect x="16" y="34" width="222" height="88" rx="7" fill="#e6f3ec" stroke="#176649"/>
+            <text x="28" y="54" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">E3.TS2.T3 · Intent Store</text>
+            <text x="28" y="72" font-size="11" fill="#176649">Merged · 4/4 AC verified</text>
+            <text x="28" y="90" font-family="monospace" font-size="10.5" fill="#414946">deepseek-v3 · acct-b · $0.14</text>
+            <rect x="28" y="100" width="194" height="6" rx="3" fill="#176649"/>
+
+            <!-- Node 2: T7 Active Worker -->
+            <rect x="320" y="24" width="225" height="108" rx="7" fill="#fcfbf8" stroke="#0d6e6e" stroke-width="2"/>
+            <text x="332" y="45" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">E3.TS2.T7 · Retry Client</text>
+            <text x="332" y="63" font-size="11" fill="#945610">Waiting on Human (AC3 escalation)</text>
+            <text x="332" y="81" font-family="monospace" font-size="10.5" fill="#414946">claude-sonnet · acct-a · cp 4/5</text>
+            <text x="332" y="97" font-size="10" fill="#666e6a">Claimed 4/5</text>
+            <rect x="397" y="90" width="132" height="6" rx="3" fill="#eae4d7"/>
+            <rect x="397" y="90" width="105" height="6" rx="3" fill="#8ea5a2"/>
+            <text x="332" y="114" font-size="10" fill="#666e6a">Verified 2/3</text>
+            <rect x="397" y="107" width="132" height="6" rx="3" fill="#eae4d7"/>
+            <rect x="397" y="107" width="88" height="6" rx="3" fill="#0d6e6e"/>
+
+            <!-- Node 3: T8 Parallel Worker -->
+            <rect x="16" y="152" width="222" height="92" rx="7" fill="#fcfbf8" stroke="#0d6e6e"/>
+            <text x="28" y="172" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">E3.TS2.T8 · Webhook Sig</text>
+            <text x="28" y="190" font-size="11" fill="#0d6e6e">Worker active · cp 2/4 · $0.29</text>
+            <text x="28" y="207" font-family="monospace" font-size="10.5" fill="#414946">codex-mini · acct-c · wt-2</text>
+            <rect x="28" y="218" width="194" height="6" rx="3" fill="#eae4d7"/>
+            <rect x="28" y="218" width="97" height="6" rx="3" fill="#0d6e6e"/>
+
+            <!-- Node 4: Serialized behind conflict -->
+            <rect x="320" y="152" width="225" height="92" rx="7" fill="#f0ece1" stroke="#c6bdb0"/>
+            <text x="332" y="172" font-family="monospace" font-size="12" font-weight="700" fill="#181c1b">E3.TS2.T10 · Idempotency GC</text>
+            <text x="332" y="190" font-size="11" fill="#58605d">Serialized (conflicts with T7)</text>
+            <text x="332" y="207" font-family="monospace" font-size="10.5" fill="#666e6a">Queued · starts when T7 merges</text>
+
+            <!-- Merge Queue -->
+            <rect x="585" y="92" width="190" height="84" rx="7" fill="#fbf9f4" stroke="#181c1b"/>
+            <text x="597" y="114" font-size="12" font-weight="700" fill="#181c1b">Merge Queue</text>
+            <text x="597" y="133" font-size="11" fill="#414946">Rebase + cross-spec hidden</text>
+            <text x="597" y="148" font-size="11" fill="#414946">tests before commit lands</text>
+            <text x="597" y="165" font-family="monospace" font-size="10.5" fill="#0d6e6e">1 waiting (E3.TS1.T5)</text>
+          </svg>
+        </div>
+
+        <p class="illustrative-foot"><span>Illustrative sample data · Monstrator Graph (<span class="mono">monst-ui-graph</span>)</span><span>Conflict edges computed from MonsTrace proven links</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 8: Run Checkpoints & Claimed vs Verified
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-checkpoints" tabindex="-1" aria-labelledby="h-checkpoints">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M5 · Checkpoints · M6 verification</p>
+            <h1 class="view-title" id="h-checkpoints">Worker Run Checkpoints &amp; Claimed vs Verified</h1>
+            <p class="view-subtitle">Plans are captured directly from harness ACP/to-do messages. Each step ties to criterion IDs and creates a git worktree snapshot commit.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Diff Snapshot <span class="mono">cp-4</span></button>
+            <a href="#view-sessions" class="btn btn--primary" data-nav="view-sessions">Failover from cp-4</a>
+          </div>
+        </div>
+
+        <div class="panel panel--warn">
+          <div class="panel__head">
+            <h2 class="panel__title">Gap Alert · Run <span class="mono">run_01JNY2</span> (<span class="mono">E3.TS2.T7</span>)</h2>
+            <span class="state state--warn">Claimed 83% vs Verified 33%</span>
+          </div>
+          <div class="progress-pair">
+            <div class="progress-line">
+              <span>Claimed</span>
+              <div class="progress-track"><div class="progress-fill--claimed" style="width:83%"></div></div>
+              <span class="mono num">5 / 6</span>
+            </div>
+            <div class="progress-line">
+              <span>Verified</span>
+              <div class="progress-track"><div class="progress-fill--warn" style="width:33%"></div></div>
+              <span class="mono num">1 / 3</span>
+            </div>
+          </div>
+          <p class="small muted" style="margin:8px 0 0">Wide Claimed-vs-Verified gap triggered early overseer inspection before iteration cap (6).</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Captured Checkpoint Step</th>
+                <th>Criterion IDs</th>
+                <th>Claimed</th>
+                <th>Verified</th>
+                <th>Snapshot Commit</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">cp-1</td>
+                <td>Add <span class="mono">IdempotencyKey</span> extractor</td>
+                <td class="mono">AC1</td>
+                <td><span class="state state--ok">Done</span></td>
+                <td><span class="state state--ok">Pass (HT-11)</span></td>
+                <td class="mono">3a91d0e</td>
+              </tr>
+              <tr>
+                <td class="mono">cp-2</td>
+                <td>Persist state transition in SQLite</td>
+                <td class="mono">AC2</td>
+                <td><span class="state state--ok">Done</span></td>
+                <td><span class="state state--warn">Fail · retry</span></td>
+                <td class="mono">5c18b4a</td>
+              </tr>
+              <tr>
+                <td class="mono">cp-3</td>
+                <td>Refactor unrelated logger format</td>
+                <td><span class="state state--err">None (Scope Creep)</span></td>
+                <td><span class="state state--ok">Done</span></td>
+                <td><span class="state state--muted">Flagged</span></td>
+                <td class="mono">6e02f12</td>
+              </tr>
+              <tr>
+                <td class="mono">cp-4</td>
+                <td>Wire exponential backoff with jitter</td>
+                <td class="mono">AC3</td>
+                <td><span class="state state--ok">Done</span></td>
+                <td><span class="state state--warn">Escalated</span></td>
+                <td class="mono">9f44c81</td>
+              </tr>
+              <tr>
+                <td class="mono">cp-5</td>
+                <td>Emit OTEL span attributes</td>
+                <td class="mono">AC2, AC3</td>
+                <td><span class="state state--muted">Active</span></td>
+                <td><span class="state state--muted">Pending</span></td>
+                <td class="mono">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · <span class="mono">checkpoint</span> table</span><span>Snapshot commits live on disposable worktree branches</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 9: Session Lifecycle (Start / Pause / Resume / Failover)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-sessions" tabindex="-1" aria-labelledby="h-sessions">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M5 · Sessions · M8 remote</p>
+            <h1 class="view-title" id="h-sessions">Session Start, Pause, Resume &amp; Failover</h1>
+            <p class="view-subtitle">Sessions run inside isolated OS-user sandboxes (<span class="mono">bubblewrap</span> / <span class="mono">sandbox-exec</span>) over git worktrees. Pause or fail over to another account or model from the last snapshot commit.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--primary">Start New Session</button>
+          </div>
+        </div>
+
+        <div class="panel panel--accent">
+          <div class="panel__head">
+            <h2 class="panel__title">Start Session on <span class="mono">monstd</span></h2>
+            <span class="small muted">Context loaded by <span class="mono">spec.context</span> — never full-repo exploration</span>
+          </div>
+          <div class="grid-3" style="margin-bottom:10px">
+            <div>
+              <label class="small muted" for="sel-task">Task Node</label>
+              <select id="sel-task" class="field" style="width:100%;margin-top:4px">
+                <option>E3.TS2.T8 · Webhook Signature</option>
+                <option>E3.TS2.T10 · Idempotency GC</option>
+              </select>
+            </div>
+            <div>
+              <label class="small muted" for="sel-harness">Harness / Route</label>
+              <select id="sel-harness" class="field" style="width:100%;margin-top:4px">
+                <option>Codex CLI (ACP) · worker-cheap</option>
+                <option>Claude Code · acct-a</option>
+                <option>DeepSeek · acct-b</option>
+              </select>
+            </div>
+            <div>
+              <label class="small muted" for="sel-cap">Budget / Iter Cap</label>
+              <input id="sel-cap" class="field mono" style="width:100%;margin-top:4px" value="6 iters · $1.50 max">
+            </div>
+          </div>
+          <div class="small muted">Traced context bundle: 4 proven files · 2 ADRs · shared-module index · 3 ledger decisions · <strong>0 hidden tests mounted</strong>.</div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Session / Worktree</th>
+                <th>Spec Task</th>
+                <th>Harness &amp; Account</th>
+                <th>State</th>
+                <th>Snapshot</th>
+                <th>Controls</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">wt-e3-t8 · pid 4182</td>
+                <td class="mono">E3.TS2.T8</td>
+                <td>Codex · <span class="mono">acct-c</span></td>
+                <td><span class="state state--teal">● Running</span></td>
+                <td class="mono">cp-2 (12s ago)</td>
+                <td>
+                  <button type="button" class="btn small">Pause</button>
+                  <button type="button" class="btn small">Stream</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">wt-e1-t4 · parked</td>
+                <td class="mono">E1.TS3.T4</td>
+                <td>Claude · <span class="mono">acct-a</span> (429 limit)</td>
+                <td><span class="state state--warn">❚❚ Paused</span></td>
+                <td class="mono">cp-3 (7c41b2)</td>
+                <td>
+                  <button type="button" class="btn btn--primary small">Resume on acct-b</button>
+                  <button type="button" class="btn small">Swap to DeepSeek</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">wt-e3-t7 · halted</td>
+                <td class="mono">E3.TS2.T7</td>
+                <td>Claude · <span class="mono">acct-a</span></td>
+                <td><span class="state state--err">■ Awaiting Human</span></td>
+                <td class="mono">cp-4 (9f44c8)</td>
+                <td>
+                  <a href="#view-verdicts" class="btn small" data-nav="view-verdicts">Resolve Escalation</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · Session Manager</span><span>Egress allowlist &amp; bubblewrap sandbox enforced by OS</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 10: Hidden Verdicts & Human Escalations (MonstLoop)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-verdicts" tabindex="-1" aria-labelledby="h-verdicts">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M6 · Verification</p>
+            <h1 class="view-title" id="h-verdicts">Hidden Test Verdicts &amp; Human Escalations</h1>
+            <p class="view-subtitle">The test author and blind workers work in separate sessions. The overseer chooses one of four actions. Human decisions on ambiguous specs inform classifier training.</p>
+          </div>
+          <div class="view-actions">
+            <span class="mono small muted">Overseer override rate: 6.4% (&lt; 10% target)</span>
+          </div>
+        </div>
+
+        <div class="panel panel--warn">
+          <div class="panel__head">
+            <h2 class="panel__title">Escalation #ESC-204 · <span class="mono">E3.TS2.T7.AC3</span></h2>
+            <span class="state state--warn">Spec Ambiguity · Overseer could not arbitrate</span>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px">
+            <div class="inspector-box" style="margin-bottom:0">
+              <h3>Worker Reading (Blind Implementation)</h3>
+              <p style="margin:0">Caps backoff at remaining 8s request budget even when gateway <span class="mono">Retry-After: 12</span> exceeds 8s. Aborts immediately with <span class="mono">504</span>.</p>
+            </div>
+            <div class="inspector-box" style="margin-bottom:0">
+              <h3>Hidden Test Author Reading (Sealed Store)</h3>
+              <p style="margin:0">Expects worker to wait the exact <span class="mono">Retry-After</span> header when present, overriding the 8s cap. <em>(Test source hidden from worker.)</em></p>
+            </div>
+          </div>
+          <div class="panel" style="background:var(--bg-canvas);margin-bottom:12px">
+            <p class="small muted" style="margin:0 0 4px">Spec-level message returned to worker (zero assertion/file leakage):</p>
+            <div class="code-block">"AC3 not met: Gateway 429 with Retry-After returned 504 immediately instead of completing retry."</div>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--primary">Clarify Spec: 8s Cap Wins (Rev 4 + Regen Test)</button>
+            <button type="button" class="btn">Clarify Spec: Retry-After Wins (Retry Worker)</button>
+            <button type="button" class="btn btn--danger">Park Run (Stop)</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Recent Overseer Classifier Verdicts (<span class="mono">ort</span> ONNX)</h2>
+            <span class="small muted">4-action rubric · UI checks require 2 consecutive passes</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Run / Iter</th>
+                  <th>Criterion</th>
+                  <th>Overseer Action</th>
+                  <th>Spec-Level Message / Outcome</th>
+                  <th>Human Override</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">r81 · #2</td>
+                  <td class="mono">E3.TS2.T8.AC1</td>
+                  <td><span class="state state--teal">Retry worker</span></td>
+                  <td>"AC1 not met: expired HMAC timestamp accepted"</td>
+                  <td>None</td>
+                </tr>
+                <tr>
+                  <td class="mono">r79 · #4</td>
+                  <td class="mono">E3.TS2.T3.AC2</td>
+                  <td><span class="state state--ok">Fix test</span></td>
+                  <td>Strong model regenerated a test that assumed header casing</td>
+                  <td>None</td>
+                </tr>
+                <tr>
+                  <td class="mono">r76 · #3</td>
+                  <td class="mono">E3.TS1.T5.AC4</td>
+                  <td><span class="state state--warn">Quarantine UI</span></td>
+                  <td>Playwright check flipped between pass and fail. Rerun scheduled.</td>
+                  <td>Label recorded</td>
+                </tr>
+                <tr>
+                  <td class="mono">r72 · #6</td>
+                  <td class="mono">E3.TS4.T2.AC1</td>
+                  <td><span class="state state--err">Stop (cap)</span></td>
+                  <td>Parked at the six-iteration cap with a diff summary</td>
+                  <td>Escalated</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstLoop</span><span>Sealed test store never mounted in worker sandbox</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 11: Pairing & Mobile Shell (M8)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-pairing" tabindex="-1" aria-labelledby="h-pairing">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M8 · Remote access</p>
+            <h1 class="view-title" id="h-pairing">Device Pairing &amp; Mobile Reach</h1>
+            <p class="view-subtitle">Clients reach home <span class="mono">monstd</span> over <span class="mono">iroh</span> (QUIC, NAT traversal, end-to-end encrypted relays). Pair with Ed25519 QR exchange—no open port or VPN.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--primary" id="btn-demo-phone-switch">Preview 1-Col Phone Layout</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel panel--accent">
+            <div class="panel__head">
+              <h2 class="panel__title">Pair New Device via <span class="mono">iroh</span> QR</h2>
+              <span class="mono small muted">Expires in 04:12</span>
+            </div>
+            <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="Illustrative Ed25519 pairing QR code" style="border:1px solid var(--line-strong);background:#fff;padding:6px;border-radius:4px;flex-shrink:0">
+                <rect x="8" y="8" width="28" height="28" fill="none" stroke="#181c1b" stroke-width="4"/>
+                <rect x="16" y="16" width="12" height="12" fill="#0d6e6e"/>
+                <rect x="76" y="8" width="28" height="28" fill="none" stroke="#181c1b" stroke-width="4"/>
+                <rect x="84" y="16" width="12" height="12" fill="#181c1b"/>
+                <rect x="8" y="76" width="28" height="28" fill="none" stroke="#181c1b" stroke-width="4"/>
+                <rect x="16" y="84" width="12" height="12" fill="#181c1b"/>
+                <path d="M44 12h8v8h-8zM58 12h10v8H58zM44 26h24v8H44zM12 46h16v8H12zM36 46h12v14H36zM56 46h18v8H56zM82 46h22v10H82zM44 68h14v12H44zM66 64h16v16H66zM88 68h16v12H88zM46 88h18v16H46zM72 88h32v16H72z" fill="#181c1b"/>
+              </svg>
+              <div style="min-width:0;flex:1">
+                <p style="margin:0 0 6px;font-size:12.5px">Scan in the Monst Tauri mobile shell to exchange Ed25519 device keys.</p>
+                <p class="mono small muted" style="margin:0 0 8px;word-break:break-all">iroh://node/8f3a9d..c41e?relay=ap-se1.monst.net</p>
+                <button type="button" class="btn small">Rotate Pairing Token</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Paired Devices &amp; Push Alerts</h2>
+              <span class="small muted">Revocable from any device</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Device</th>
+                    <th>Transport</th>
+                    <th>Last Seen</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Workstation (Linux)</strong></td>
+                    <td>Unix socket</td>
+                    <td>Active now</td>
+                    <td><span class="small muted">Primary</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Pixel 9 (Tauri Mobile)</strong></td>
+                    <td>iroh P2P direct</td>
+                    <td>2m ago</td>
+                    <td><button type="button" class="btn btn--danger small">Revoke</button></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Travel Laptop</strong></td>
+                    <td>iroh relay (E2EE)</td>
+                    <td>3d ago</td>
+                    <td><button type="button" class="btn btn--danger small">Revoke</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · <span class="mono">monst-net</span></span><span>Phone default route opens directly on Live Orchestrator Graph</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 12: Skills, Routing & Metrics (Monstill + Monstrator + Monstimum)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-skills-routing" tabindex="-1" aria-labelledby="h-skills-routing">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M7 · Routing · M9 skills and metrics</p>
+            <h1 class="view-title" id="h-skills-routing">Skills Selection, Model Routing &amp; Monstimum Metrics</h1>
+            <p class="view-subtitle">Monstill loads only skills matching spec tags and traced files. Monstrator routes roles by strength vs cost. Monstimum proves every optimization with before/after numbers.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--primary">Apply 2 Verified Optimizations</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Role-Based Model Routing</h2>
+              <span class="small muted">Config, not code</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Role</th>
+                    <th>Configured Model</th>
+                    <th>Cost / Verified AC</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Test Author</td>
+                    <td class="mono">claude-opus-4-5 (high)</td>
+                    <td class="num">$0.19</td>
+                  </tr>
+                  <tr>
+                    <td>Gap Critic</td>
+                    <td class="mono">claude + codex + deepseek</td>
+                    <td class="num">$0.07</td>
+                  </tr>
+                  <tr>
+                    <td>Blind Worker</td>
+                    <td class="mono">deepseek-v3 / codex-mini</td>
+                    <td class="num">$0.14</td>
+                  </tr>
+                  <tr>
+                    <td>Overseer</td>
+                    <td class="mono">local ONNX (ort, 4ms)</td>
+                    <td class="num">$0.00</td>
+                  </tr>
+                  <tr>
+                    <td>Session Analyst</td>
+                    <td class="mono">haiku / flash-lite</td>
+                    <td class="num">$0.01</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Monstill Per-Task Skill Bundles</h2>
+              <span class="small muted">Matched by spec tags + file trace</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Spec Tag / File Trace</th>
+                    <th>Selected Skills</th>
+                    <th>Context Saved</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">rust + sqlx (*.rs)</td>
+                    <td class="mono">rust-conventions, sqlx-check</td>
+                    <td class="num">−11.4k tok</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">payments + webhook</td>
+                    <td class="mono">idempotency-tdd, stripe-sig</td>
+                    <td class="num">−8.2k tok</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">dioxus-ui (*.tsx/rs)</td>
+                    <td class="mono">playwright-cli, a11y-check</td>
+                    <td class="num">−6.9k tok</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel--accent">
+          <div class="panel__head">
+            <h2 class="panel__title">Monstimum Post-Session Waste Findings (Before / After)</h2>
+            <span class="small muted">Auto-applied changes must prove lower tokens or fewer failures</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Detected Waste</th>
+                  <th>Proposed Change</th>
+                  <th>Measured Before → After</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Workers re-read <span class="mono">crates/pay/src/lib.rs</span> 4× per loop</td>
+                  <td>Pin exported structs to shared-module index</td>
+                  <td class="num">18.4k → 7.1k tokens (−61%)</td>
+                  <td><span class="state state--ok">Verified</span></td>
+                </tr>
+                <tr>
+                  <td>Repeated <span class="mono">cargo test</span> full-workspace builds</td>
+                  <td>Scope nextest command to traced package</td>
+                  <td class="num">142s → 19s per iteration</td>
+                  <td><span class="state state--ok">Verified</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · Monstill + Monstimum</span><span>$0.41 per verified criterion vs $0.66 on the same cohort. The denominator is criteria that passed hidden tests and stayed bug-free for 30 days.</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 13: Accounts, Secrets & Audit (Monstrator + MonstKey)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-accounts-secrets" tabindex="-1" aria-labelledby="h-accounts-secrets">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M5 · Account pool · M9 credentials</p>
+            <h1 class="view-title" id="h-accounts-secrets">Account Pool, Secrets Vault &amp; Audit Log</h1>
+            <p class="view-subtitle">Unattended loops use short-lived scoped credentials from an <span class="mono">age</span>-encrypted vault / external manager, automatic account failover, and append-only auditing.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Export Audit Log</button>
+            <button type="button" class="btn btn--primary">Rotate Vault Key</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Account Pool &amp; Failover</h2>
+              <span class="small muted">Automatic swap on 429 / quota</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Provider</th>
+                    <th>Quota / Window</th>
+                    <th>State</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">acct-a</td>
+                    <td>Anthropic</td>
+                    <td class="num">100% (resets 12m)</td>
+                    <td><span class="state state--warn">Cooldown</span></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">acct-b</td>
+                    <td>Anthropic</td>
+                    <td class="num">34% used</td>
+                    <td><span class="state state--ok">Primary</span></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">acct-c</td>
+                    <td>OpenAI Codex</td>
+                    <td class="num">18% used</td>
+                    <td><span class="state state--ok">Healthy</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">MonstKey Vault &amp; Harness Permissions</h2>
+              <span class="small muted"><span class="mono">age</span> + OS <span class="mono">keyring</span> + 1Password adapter</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Scoped Secret</th>
+                    <th>Allowed Project</th>
+                    <th>TTL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">STRIPE_TEST_KEY</td>
+                    <td class="mono">acme-checkout (test runner)</td>
+                    <td class="mono">15m ephemeral</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">GH_TOKEN_WORKTREE</td>
+                    <td class="mono">acme-checkout (merge queue)</td>
+                    <td class="mono">30m scoped</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">PROD_DEPLOY_KEY</td>
+                    <td class="mono">MonstInfra apply only</td>
+                    <td class="state state--err">Human-gated</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Append-Only Security Audit Log</h2>
+            <span class="small muted">Every secret read, command approval, and infra apply recorded</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Actor / Session</th>
+                  <th>Event</th>
+                  <th>Target</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">23:39:12</td>
+                  <td class="mono">test-runner-uid1042</td>
+                  <td>secret.lease</td>
+                  <td class="mono">STRIPE_TEST_KEY (15m, E3.TS2)</td>
+                </tr>
+                <tr>
+                  <td class="mono">23:34:05</td>
+                  <td class="mono">worker-wt-e3-t8</td>
+                  <td>egress.blocked</td>
+                  <td class="mono">unknown-host.example:443 (not on allowlist)</td>
+                </tr>
+                <tr>
+                  <td class="mono">22:50:19</td>
+                  <td class="mono">@dat (Pixel 9)</td>
+                  <td>device.verify</td>
+                  <td class="mono">Ed25519 key fingerprint 9c:4a..e2</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · <span class="mono">monst-keys</span></span><span>Workers never receive long-lived vault keys</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 14: CI, Billing & Alerts (Monstey)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-ci-billing" tabindex="-1" aria-labelledby="h-ci-billing">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M10 · Operations</p>
+            <h1 class="view-title" id="h-ci-billing">CI Status, Cloud Billing &amp; Spec Alerts</h1>
+            <p class="view-subtitle">Attributes GitHub Actions gates, cloud spend, and production anomalies directly to spec IDs, turning alerts into runnable MonstLoop tasks.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--primary">Spawn Fix Task for Alert</button>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <p class="kpi__label">CI Gate Status</p>
+            <p class="kpi__value num">5 / 6 Pass</p>
+            <p class="kpi__delta"><span class="mono">sqlx prepare</span> failed on <span class="mono">E3.TS2</span></p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Month Model + Cloud Spend</p>
+            <p class="kpi__value num">$142.80</p>
+            <p class="kpi__delta">Models $68.20 · Staging $74.60</p>
+          </div>
+          <div class="kpi">
+            <p class="kpi__label">Active Spec Alerts</p>
+            <p class="kpi__value num" style="color:var(--warn)">2</p>
+            <p class="kpi__delta">Mapped to <span class="mono">E3.TS2.T7</span> &amp; <span class="mono">NFR-1</span></p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">CI Gates &amp; Spend Attributed by Spec</h2>
+            <span class="small muted">GitHub Actions + Cloud Billing APIs</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Spec Handle</th>
+                  <th>CI Pipeline</th>
+                  <th>Model Spend</th>
+                  <th>Infra / Cloud</th>
+                  <th>Alert / Suggested Loop Task</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">E3.TS2 · Payments</td>
+                  <td><span class="state state--err">sqlx check failed</span></td>
+                  <td class="num">$24.10</td>
+                  <td class="num">$31.40</td>
+                  <td>Run <span class="mono">cargo sqlx prepare</span> in <span class="mono">T7</span> worktree</td>
+                </tr>
+                <tr>
+                  <td class="mono">E1.TS1 · Graph Core</td>
+                  <td><span class="state state--ok">All 6 gates pass</span></td>
+                  <td class="num">$18.60</td>
+                  <td class="num">$9.20</td>
+                  <td><span class="state state--ok">Healthy · 87% domain coverage</span></td>
+                </tr>
+                <tr>
+                  <td class="mono">E4.TS1 · Webhooks</td>
+                  <td><span class="state state--warn">Latency +42% spike</span></td>
+                  <td class="num">$9.80</td>
+                  <td class="num">$19.00</td>
+                  <td>Alert routed: spawn <span class="mono">MonstLoop</span> perf task</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · Monstey plugin</span><span>Every CI &amp; billing event links to a SpecId</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 15: Multi-Project Portfolio (MonstRA)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-portfolio" tabindex="-1" aria-labelledby="h-portfolio">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M10 · Portfolio</p>
+            <h1 class="view-title" id="h-portfolio">Multi-Project Spec Portfolio</h1>
+            <p class="view-subtitle">Cross-repository progress tracked by verified acceptance criteria rather than manual status tickets, with outbound sync to GitHub Issues and Linear.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Filter: Active Gates</button>
+            <button type="button" class="btn btn--primary">Sync Outbound Trackers</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Project</th>
+                <th>Current Gate</th>
+                <th>Verified Criteria</th>
+                <th>Cost / Verified AC</th>
+                <th>Trace Recall</th>
+                <th>Escalations</th>
+                <th>Sync</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="#view-spec-viewer" data-nav="view-spec-viewer"><strong>acme-checkout</strong></a></td>
+                <td class="mono">M4 · Evidence</td>
+                <td class="num">18 / 24 (75%)</td>
+                <td class="num">$0.41</td>
+                <td class="num">94.2%</td>
+                <td><span class="state state--warn">2 open</span></td>
+                <td class="mono">Linear ACME-41..68</td>
+              </tr>
+              <tr>
+                <td><a href="#view-spec-viewer" data-nav="view-spec-viewer"><strong>monst-core</strong></a></td>
+                <td class="mono">M5 · Orchestrator</td>
+                <td class="num">31 / 34 (91%)</td>
+                <td class="num">$0.37</td>
+                <td class="num">96.0%</td>
+                <td><span class="state state--ok">0 open</span></td>
+                <td class="mono">GH Issues #12..45</td>
+              </tr>
+              <tr>
+                <td><strong>ledger-worker</strong></td>
+                <td class="mono">M6 · Loop v1</td>
+                <td class="num">11 / 19 (58%)</td>
+                <td class="num">$0.52</td>
+                <td class="num">91.5%</td>
+                <td><span class="state state--warn">1 open</span></td>
+                <td class="mono">GH Issues #4..22</td>
+              </tr>
+              <tr>
+                <td><strong>edge-auth</strong></td>
+                <td class="mono">M3 · Authoring</td>
+                <td class="num">8 / 8 approved</td>
+                <td class="num">—</td>
+                <td class="num">—</td>
+                <td><span class="state state--ok">0 open</span></td>
+                <td class="mono">Linear AUTH-1..14</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstRA Portfolio</span><span>Progress counts only hidden-test-verified criteria</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 16: Design Annotation & Visual Diff (MonstDesign)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-design" tabindex="-1" aria-labelledby="h-design">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M10 · Design</p>
+            <h1 class="view-title" id="h-design">Design Annotation &amp; Visual Diff Check</h1>
+            <p class="view-subtitle">Interactive HTML designs generated from specs bind each UI element to a criterion ID. Design comments update the spec, and Playwright visual diffs feed MonstLoop.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Run 2× UI Check</button>
+            <button type="button" class="btn btn--primary">Commit Design Annotations → Spec</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Annotated Reference Screen · Checkout Retry Banner</h2>
+              <span class="small muted">Pinned to <span class="mono">E3.TS2.T7</span></span>
+            </div>
+            <div class="design-mock">
+              <p style="margin:0 0 8px;font-weight:650">Payment Confirmation <span class="pin">AC1</span></p>
+              <div style="border:1px solid var(--warn);background:var(--warn-wash);padding:10px;border-radius:4px;margin-bottom:10px">
+                <strong>Gateway busy — retrying automatically (attempt 2 of 3)</strong>
+                <span class="pin pin--warn">AC3</span>
+                <p class="small muted" style="margin:4px 0 0">The idempotency key is preserved to prevent a duplicate charge.</p>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <span class="mono small">Total: $48.00</span>
+                <button type="button" class="btn btn--primary small">Confirm Order <span class="pin" style="background:#fff;color:var(--teal)">AC2</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Playwright Live UI vs Design Diff</h2>
+              <span class="state state--warn">1 visual mismatch (pass 1/2)</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:10px">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Pinned Element</th>
+                    <th>Diff Status</th>
+                    <th>Round-Trip Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="mono">AC1</span> Header</td>
+                    <td><span class="state state--ok">0.0% delta (2/2 pass)</span></td>
+                    <td>Matches reference</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">AC3</span> Retry Banner</td>
+                    <td><span class="state state--warn">Missing attempt count</span></td>
+                    <td>Feedback sent to <span class="mono">MonstLoop</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono">AC2</span> Confirm Button</td>
+                    <td><span class="state state--ok">Disabled while busy</span></td>
+                    <td>Comment: keep 44px touch height</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small muted" style="margin:0">Flaky UI policy: requires two consecutive identical passes before marking verified.</p>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstDesign</span><span>Bi-directional HTML preview ↔ spec criterion IDs</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 17: Infra Plan Approval & Stress Results (MonstInfra)
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-infra" tabindex="-1" aria-labelledby="h-infra">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M11 · Infrastructure</p>
+            <h1 class="view-title" id="h-infra">Infra Plan Approval &amp; k6 Stress Overlay</h1>
+            <p class="view-subtitle">Non-functional specs compile from typed config to OpenTofu plans. Every apply requires human approval. The diagram shows bottlenecks from k6 load tests.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn btn--danger">Reject Plan</button>
+            <button type="button" class="btn btn--primary">Approve OpenTofu Apply (+$48/mo)</button>
+          </div>
+        </div>
+
+        <div class="diagram-frame">
+          <svg viewBox="0 0 740 165" role="img" aria-label="Architecture diagram with k6 load test bottleneck highlighted on Redis pool">
+            <rect x="20" y="34" width="150" height="82" rx="6" fill="#fcfbf8" stroke="#0d6e6e"/>
+            <text x="32" y="56" font-weight="700" font-size="12" fill="#181c1b">k6 Load Gen</text>
+            <text x="32" y="74" font-family="monospace" font-size="11" fill="#0d6e6e">1,200 RPS · 5m</text>
+            <text x="32" y="92" font-size="11" fill="#414946">p95 target: &lt; 120ms</text>
+
+            <line x1="170" y1="75" x2="225" y2="75" stroke="#0d6e6e" stroke-width="2"/>
+
+            <rect x="228" y="34" width="165" height="82" rx="6" fill="#e6f3ec" stroke="#176649"/>
+            <text x="240" y="56" font-weight="700" font-size="12" fill="#181c1b">API Cluster (3 pods)</text>
+            <text x="240" y="74" font-family="monospace" font-size="11" fill="#176649">CPU 48% · p95 41ms</text>
+            <text x="240" y="92" font-size="11" fill="#176649">Healthy under load</text>
+
+            <line x1="393" y1="75" x2="452" y2="75" stroke="#a43429" stroke-width="2.5"/>
+            <text x="398" y="66" font-family="monospace" font-size="10" fill="#a43429">p95 318ms!</text>
+
+            <rect x="455" y="24" width="260" height="102" rx="6" fill="#fbece9" stroke="#a43429" stroke-width="1.8"/>
+            <text x="468" y="46" font-weight="700" font-size="12" fill="#a43429">BOTTLENECK: Redis Idempotency Pool</text>
+            <text x="468" y="65" font-family="monospace" font-size="11" fill="#181c1b">Current: 1 primary (conn saturation 98%)</text>
+            <text x="468" y="84" font-family="monospace" font-size="11" fill="#0d6e6e">Planned: +2 read replicas (NFR-PERF-2)</text>
+            <text x="468" y="103" font-size="11" fill="#414946">Projected p95 after apply: ~58ms</text>
+          </svg>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">OpenTofu Planned Diff (<span class="mono">tofu plan</span>)</h2>
+              <span class="state state--warn">Human approval required</span>
+            </div>
+            <div class="code-block">~ module.redis_idempotency.replicas: 0 -> 2
++ aws_elasticache_replication_group.read[0]
++ aws_elasticache_replication_group.read[1]
+Plan: 2 to add, 1 to change, 0 to destroy.
+Estimated delta: +$48.00 / month</div>
+          </div>
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">NFR Spec Criteria Check</h2>
+              <span class="small muted">Linked to <span class="mono">NFR-PERF-2</span></span>
+            </div>
+            <ul style="margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:6px">
+              <li><span class="state state--err">✗</span> Checkout p95 &lt; 120ms at 1,200 RPS (measured 318ms)</li>
+              <li><span class="state state--ok">✓</span> Zero 5xx errors during 5m spike test</li>
+              <li><span class="state state--ok">✓</span> Monthly infra cost &lt; $200 budget</li>
+            </ul>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · MonstInfra</span><span>Apply executes as a Monstrator job only after signature</span></p>
+      </section>
+
+      <!-- ══════════════════════════════════════════════════════════════════
+           VIEW 18: Monst Cloud Collaboration & Permissions
+      ══════════════════════════════════════════════════════════════════ -->
+      <section class="view-section" id="view-cloud" tabindex="-1" aria-labelledby="h-cloud">
+        <div class="view-header">
+          <div>
+            <p class="view-kicker">M11 · Cloud</p>
+            <h1 class="view-title" id="h-cloud">Monst Cloud Collaboration &amp; Org Permissions</h1>
+            <p class="view-subtitle">Hosted Postgres RLS spec graph synced offline-first with local daemons. Co-edit spec documents via Loro CRDT. Organizations can opt in to syncing source code and hidden tests.</p>
+          </div>
+          <div class="view-actions">
+            <button type="button" class="btn">Export Org Audit</button>
+            <button type="button" class="btn btn--primary">Invite Reviewer</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel panel--accent">
+            <div class="panel__head">
+              <h2 class="panel__title">Loro CRDT Co-Editing &amp; Sync Topology</h2>
+              <span class="state state--ok">Synced · 0 conflicts</span>
+            </div>
+            <ul style="margin:0;padding-left:18px;font-size:12.5px;display:flex;flex-direction:column;gap:6px">
+              <li><strong>@dat</strong> (local <span class="mono">monstd</span> · Linux) — editing <span class="mono">E4.TS1.T2</span></li>
+              <li><strong>@linh</strong> (Cloud web · OIDC) — reviewing <span class="mono">E3.TS2</span> state grid</li>
+              <li><strong>Local boundary:</strong> Code worktrees &amp; sealed hidden tests stay on <span class="mono">dat-ws</span>. Graph metadata, designs, and metrics sync.</li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel__head">
+              <h2 class="panel__title">Identity &amp; Tenancy</h2>
+              <span class="small muted">Postgres RLS per organization</span>
+            </div>
+            <ul class="kv-list" style="margin-bottom:0">
+              <li><span>Organization</span><span class="mono">acme-eng (rls_org_04)</span></li>
+              <li><span>SSO Provider</span><span>Okta OIDC + SAML 2.0</span></li>
+              <li><span>Offline Queue</span><span>0 pending daemon ops</span></li>
+              <li><span>Code Hosting Policy</span><span>Local-only daemons enforced</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">Organization Roles &amp; Permissions</h2>
+            <span class="small muted">Roles: owner · maintainer · reviewer · viewer</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Member</th>
+                  <th>Role</th>
+                  <th>Spec Approval</th>
+                  <th>Escalation Verdict</th>
+                  <th>Infra Apply</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>@dat</strong> <span class="mono small muted">(dat@acme.dev)</span></td>
+                  <td class="mono">owner</td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                </tr>
+                <tr>
+                  <td><strong>@linh</strong> <span class="mono small muted">(linh@acme.dev)</span></td>
+                  <td class="mono">maintainer</td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                  <td><span class="state state--muted">Needs owner</span></td>
+                </tr>
+                <tr>
+                  <td><strong>@sam</strong> <span class="mono small muted">(sam@acme.dev)</span></td>
+                  <td class="mono">reviewer</td>
+                  <td>Comment only</td>
+                  <td><span class="state state--ok">Allowed</span></td>
+                  <td><span class="state state--muted">Denied</span></td>
+                </tr>
+                <tr>
+                  <td><strong>@pm-guest</strong></td>
+                  <td class="mono">viewer</td>
+                  <td>Read-only</td>
+                  <td>Read-only</td>
+                  <td>Read-only</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="illustrative-foot"><span>Illustrative sample data · Monst Cloud</span><span>Same <span class="mono">sqlx</span> repository trait for SQLite &amp; Postgres</span></p>
+      </section>
+
+    </main>
+
+    <!-- Right Pane: Context Inspector (updates per active view) -->
+    <aside class="context-inspector" aria-label="Context inspector">
+      <div class="inspector-head">
+        <h2>Context Inspector</h2>
+        <span class="mono small muted" id="inspector-node-id">E3.TS2</span>
+      </div>
+
+      <div class="inspector-panel is-active" data-inspector-for="view-shell">
+        <ul class="kv-list">
+          <li><span>Daemon</span><span class="mono">monstd 0.4.0-dev</span></li>
+          <li><span>Store</span><span class="mono">SQLite WAL + FTS5</span></li>
+          <li><span>Active Worktrees</span><span class="num">3</span></li>
+          <li><span>Sealed Tests</span><span>42 (OS-isolated)</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Keyboard Navigation</h3>
+          <p class="small muted" style="margin:0">Tab across grouped links, Enter to open view, or use <span class="mono">Views</span> on mobile. Anchor URLs (<span class="mono">#view-*</span>) deep-link every screen.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-spec-viewer">
+        <ul class="kv-list">
+          <li><span>ULID</span><span class="mono">01JNX7K2M9A4</span></li>
+          <li><span>Handle</span><span class="mono">E3.TS2.T7.AC3</span></li>
+          <li><span>Revision</span><span class="num">3 (stale test)</span></li>
+          <li><span>Linked evidence</span><span class="num">2 coverage · 1 trailer</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3><span class="mono">spec.context</span> Payload</h3>
+          <p class="small muted" style="margin:0">Workers receive 3 criterion lines, 4 ranked files, 2 ADRs, and shared-module index. Zero repo wandering.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-monstin-qa">
+        <ul class="kv-list">
+          <li><span>Interview Loop</span><span>Claude Haiku</span></li>
+          <li><span>Gap Critic</span><span>3-vendor ensemble</span></li>
+          <li><span>Completeness</span><span class="num">86%</span></li>
+          <li><span>Open Checklists</span><span>KMS error path</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Exit Gate</h3>
+          <p class="small muted" style="margin:0">MonstIn stops automatically once domain checklists and error rules reach threshold.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-editor-grid">
+        <ul class="kv-list">
+          <li><span>Grid Coverage</span><span class="num">11 / 12 cells</span></li>
+          <li><span>Content Hash</span><span class="mono">8f91c3e2</span></li>
+          <li><span>Bound Tests</span><span class="mono">HT-048, HT-049</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Stale Test Rule</h3>
+          <p class="small muted" style="margin:0">Saving rev 4 invalidates <span class="mono">HT-049</span> and queues the strong test-author model.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-milestones">
+        <ul class="kv-list">
+          <li><span>Active Gate</span><span class="mono">M4 Evidence</span></li>
+          <li><span>Verified</span><span class="num">18 / 22 AC</span></li>
+          <li><span>Deferrals</span><span class="num">2 approved</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Scheduling Input</h3>
+          <p class="small muted" style="margin:0">Monstrator intersects <span class="mono">task_dependency</span> with MonsTrace file overlap before launching worktrees.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-evidence">
+        <ul class="kv-list">
+          <li><span>Trace Recall</span><span class="num">94.2%</span></li>
+          <li><span>Drift Alerts</span><span class="num">3 blocking</span></li>
+          <li><span>Orphan Symbols</span><span class="num">7</span></li>
+          <li><span>jscpd Duplication</span><span class="num">1.4%</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Trust Precedence</h3>
+          <p class="small muted" style="margin:0">Runtime coverage &gt; commit trailer &gt; tree-sitter tag &gt; agent claim.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-live-graph">
+        <ul class="kv-list">
+          <li><span>Graph Engine</span><span class="mono">monst-ui-graph</span></li>
+          <li><span>Running Workers</span><span class="num">2 active · 1 parked</span></li>
+          <li><span>Merge Queue</span><span class="num">1 rebasing</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Decisions Ledger</h3>
+          <p class="small muted" style="margin:0">Shared API shapes recorded via <span class="mono">decision.record</span> broadcast live to parallel workers.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-checkpoints">
+        <ul class="kv-list">
+          <li><span>Run ID</span><span class="mono">run_01JNY2</span></li>
+          <li><span>Claimed</span><span class="num">5 / 6 steps</span></li>
+          <li><span>Verified</span><span class="num">1 / 3 criteria</span></li>
+          <li><span>Scope Creep</span><span class="state state--err">cp-3 flagged</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Snapshot Resume</h3>
+          <p class="small muted" style="margin:0">Every checkpoint commits the worktree so failover never loses prior steps.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-sessions">
+        <ul class="kv-list">
+          <li><span>Isolation</span><span class="mono">bubblewrap UID</span></li>
+          <li><span>Sealed Store</span><span>Not mounted</span></li>
+          <li><span>Egress</span><span>Allowlist active</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Failover Behavior</h3>
+          <p class="small muted" style="margin:0">Paused <span class="mono">wt-e1-t4</span> can switch accounts or models cleanly from <span class="mono">cp-3</span>.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-verdicts">
+        <ul class="kv-list">
+          <li><span>Overseer</span><span class="mono">ort ONNX (4ms)</span></li>
+          <li><span>Override Rate</span><span class="num">6.4%</span></li>
+          <li><span>Flaky Quarantine</span><span class="num">1 UI check</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Golden Set Training</h3>
+          <p class="small muted" style="margin:0">Every human arbitration here becomes a high-weight label for the next ONNX export.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-pairing">
+        <ul class="kv-list">
+          <li><span>Transport</span><span class="mono">iroh QUIC</span></li>
+          <li><span>Auth</span><span>Ed25519 keys</span></li>
+          <li><span>Paired Devices</span><span class="num">3 active</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Relay Security</h3>
+          <p class="small muted" style="margin:0">Relays forward end-to-end encrypted traffic. Revoke stolen phones from any paired device.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-skills-routing">
+        <ul class="kv-list">
+          <li><span>Cost / Verified AC</span><span class="num">$0.41</span></li>
+          <li><span>Baseline Saving</span><span class="num">−38%</span></li>
+          <li><span>Auto-Applied</span><span class="num">2 rules</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Monstimum Gate</h3>
+          <p class="small muted" style="margin:0">Only suggestions with measured before/after token or failure reductions stay active.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-accounts-secrets">
+        <ul class="kv-list">
+          <li><span>Vault</span><span class="mono">age + keyring</span></li>
+          <li><span>Pool Ready</span><span class="num">2 of 3 accounts</span></li>
+          <li><span>Audit Entries</span><span class="num">1,284</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Zero Prompt Secrets</h3>
+          <p class="small muted" style="margin:0">Short-lived leases scope to single projects and expire after 15–30 minutes.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-ci-billing">
+        <ul class="kv-list">
+          <li><span>Monthly Spend</span><span class="num">$142.80</span></li>
+          <li><span>Failing Gate</span><span class="mono">sqlx prepare</span></li>
+          <li><span>Open Alerts</span><span class="num">2</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Alert → Loop</h3>
+          <p class="small muted" style="margin:0">Production or CI alerts spawn pre-scoped MonstLoop repair tasks with spec context.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-portfolio">
+        <ul class="kv-list">
+          <li><span>Tracked Repos</span><span class="num">4</span></li>
+          <li><span>Total Verified</span><span class="num">68 / 85 AC</span></li>
+          <li><span>Avg Trace Recall</span><span class="num">93.9%</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Tracker Mirror</h3>
+          <p class="small muted" style="margin:0">GitHub Issues &amp; Linear reflect verified criteria from the Monst graph.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-design">
+        <ul class="kv-list">
+          <li><span>Pinned Criteria</span><span class="num">3 elements</span></li>
+          <li><span>Playwright Run</span><span class="state state--warn">1/2 pass</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>UI Check Rule</h3>
+          <p class="small muted" style="margin:0">Visual diff assertions must pass twice consecutively to clear MonstLoop.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-infra">
+        <ul class="kv-list">
+          <li><span>Engine</span><span class="mono">OpenTofu</span></li>
+          <li><span>Load Tool</span><span class="mono">k6 (1,200 RPS)</span></li>
+          <li><span>Approval</span><span class="state state--warn">Pending @dat</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Safety Guardrail</h3>
+          <p class="small muted" style="margin:0">MonstInfra never applies cloud infrastructure changes unattended.</p>
+        </div>
+      </div>
+
+      <div class="inspector-panel" data-inspector-for="view-cloud">
+        <ul class="kv-list">
+          <li><span>Hosted DB</span><span>Postgres + RLS</span></li>
+          <li><span>Co-Edit CRDT</span><span class="mono">Loro</span></li>
+          <li><span>SSO</span><span>OIDC / SAML</span></li>
+        </ul>
+        <div class="inspector-box">
+          <h3>Local-First Sync</h3>
+          <p class="small muted" style="margin:0">Local daemons keep executing offline and merge CRDT spec states on reconnect.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  var viewSections = Array.prototype.slice.call(document.querySelectorAll('.view-section'));
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('[data-nav]'));
+  var inspectorPanels = Array.prototype.slice.call(document.querySelectorAll('.inspector-panel'));
+  var activeViewLabel = document.getElementById('active-view-label');
+  var activeProjectLabel = document.getElementById('active-project-label');
+  var inspectorNodeId = document.getElementById('inspector-node-id');
+  var viewsToggleBtn = document.getElementById('btn-views-menu');
+  var mobileDrawer = document.getElementById('mobile-views-drawer');
+  var btnDesktop = document.getElementById('btn-desktop-mode');
+  var btnPhone = document.getElementById('btn-phone-mode');
+  var btnAllViews = document.getElementById('btn-all-views');
+  var projectRows = Array.prototype.slice.call(document.querySelectorAll('.project-row'));
+
+  var viewTitles = {
+    'view-shell': 'Shell & Project Entry',
+    'view-spec-viewer': 'Spec Viewer & Links (M2)',
+    'view-monstin-qa': 'MonstIn Q&A & Critic',
+    'view-editor-grid': 'Editor, State Grid & Approval (M3)',
+    'view-milestones': 'Milestones, Deps & Deferrals',
+    'view-evidence': 'Evidence Dashboard & Drift',
+    'view-live-graph': 'Live Orchestrator Graph',
+    'view-checkpoints': 'Checkpoints & Progress',
+    'view-sessions': 'Sessions Start / Pause / Resume',
+    'view-verdicts': 'Hidden Verdicts & Escalations',
+    'view-pairing': 'Pairing & Mobile Shell',
+    'view-skills-routing': 'Skills, Routing & Metrics',
+    'view-accounts-secrets': 'Accounts, Secrets & Audit',
+    'view-ci-billing': 'CI, Billing & Alerts',
+    'view-portfolio': 'Multi-Project Portfolio',
+    'view-design': 'Design Annotation & Diff',
+    'view-infra': 'Infra Plan & Stress Results',
+    'view-cloud': 'Cloud Collab & Permissions'
+  };
+
+  var viewInspectorIds = {
+    'view-shell': 'monstd · local',
+    'view-spec-viewer': 'E3.TS2.T7.AC3',
+    'view-monstin-qa': 'E4.TS1 · MonstIn',
+    'view-editor-grid': 'E4.TS1 rev 4',
+    'view-milestones': 'MonstRA · M4',
+    'view-evidence': 'MonsTrace · LCOV',
+    'view-live-graph': 'Monstrator · 3 WT',
+    'view-checkpoints': 'run_01JNY2',
+    'view-sessions': 'bwrap sandbox',
+    'view-verdicts': 'ESC-204',
+    'view-pairing': 'iroh · Ed25519',
+    'view-skills-routing': 'Monstill + Monstimum',
+    'view-accounts-secrets': 'MonstKey vault',
+    'view-ci-billing': 'Monstey ops',
+    'view-portfolio': '4 projects',
+    'view-design': 'MonstDesign',
+    'view-infra': 'NFR-PERF-2',
+    'view-cloud': 'acme-eng RLS'
+  };
+
+  function activateView(viewId, moveFocus) {
+    if (!viewTitles[viewId]) viewId = 'view-shell';
+
+    viewSections.forEach(function (sec) {
+      sec.classList.toggle('is-active', sec.id === viewId);
+    });
+
+    navLinks.forEach(function (link) {
+      var matches = link.getAttribute('data-nav') === viewId;
+      if (link.classList.contains('nav-link') || link.parentElement.id === 'mobile-views-strip') {
+        if (matches) {
+          link.setAttribute('aria-current', 'page');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      }
+    });
+
+    inspectorPanels.forEach(function (panel) {
+      panel.classList.toggle('is-active', panel.getAttribute('data-inspector-for') === viewId);
+    });
+
+    if (activeViewLabel) activeViewLabel.textContent = viewTitles[viewId];
+    if (inspectorNodeId) inspectorNodeId.textContent = viewInspectorIds[viewId] || 'monstd';
+
+    if (mobileDrawer && mobileDrawer.classList.contains('is-open')) {
+      mobileDrawer.classList.remove('is-open');
+      if (viewsToggleBtn) viewsToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    if (moveFocus) {
+      var target = document.getElementById(viewId);
+      if (target) target.focus({ preventScroll: false });
+    }
+  }
+
+  function syncFromHash(moveFocus) {
+    var hashId = window.location.hash ? window.location.hash.slice(1) : '';
+    if (hashId && viewTitles[hashId]) {
+      activateView(hashId, moveFocus);
+    } else if (!hashId) {
+      var defaultId = window.matchMedia('(max-width: 960px)').matches ? 'view-live-graph' : 'view-shell';
+      activateView(defaultId, false);
+    }
+  }
+
+  navLinks.forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      var id = link.getAttribute('data-nav');
+      var proj = link.getAttribute('data-project');
+      if (proj && activeProjectLabel) {
+        activeProjectLabel.textContent = proj;
+        projectRows.forEach(function (row) {
+          row.classList.toggle('is-active', row.getAttribute('data-project') === proj);
+        });
+      }
+      if (id && viewTitles[id]) {
+        if (document.body.classList.contains('show-all-views')) {
+          activateView(id, false);
+          return;
+        }
+        e.preventDefault();
+        if (window.location.hash !== '#' + id) {
+          history.pushState(null, '', '#' + id);
+        }
+        activateView(id, true);
+      }
+    });
+  });
+
+  window.addEventListener('hashchange', function () {
+    syncFromHash(true);
+  });
+
+  if (viewsToggleBtn && mobileDrawer) {
+    viewsToggleBtn.addEventListener('click', function () {
+      var open = mobileDrawer.classList.toggle('is-open');
+      viewsToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        var currentChoice = mobileDrawer.querySelector('[aria-current="page"]');
+        (currentChoice || mobileDrawer.querySelector('a')).focus({ preventScroll: true });
+      }
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && mobileDrawer && mobileDrawer.classList.contains('is-open')) {
+      mobileDrawer.classList.remove('is-open');
+      if (viewsToggleBtn) {
+        viewsToggleBtn.setAttribute('aria-expanded', 'false');
+        viewsToggleBtn.focus();
+      }
+    }
+  });
+
+  function setPreviewMode(phoneMode) {
+    document.body.classList.toggle('preview-phone', phoneMode);
+    if (btnDesktop) btnDesktop.setAttribute('aria-pressed', phoneMode ? 'false' : 'true');
+    if (btnPhone) btnPhone.setAttribute('aria-pressed', phoneMode ? 'true' : 'false');
+    if (phoneMode && !window.location.hash) {
+      activateView('view-live-graph', false);
+    }
+  }
+
+  if (btnDesktop) btnDesktop.addEventListener('click', function () { setPreviewMode(false); });
+  if (btnPhone) btnPhone.addEventListener('click', function () { setPreviewMode(true); });
+  var demoPhoneSwitch = document.getElementById('btn-demo-phone-switch');
+  if (demoPhoneSwitch) {
+    demoPhoneSwitch.addEventListener('click', function () { setPreviewMode(true); });
+  }
+
+  if (btnAllViews) {
+    btnAllViews.addEventListener('click', function () {
+      var all = document.body.classList.toggle('show-all-views');
+      btnAllViews.setAttribute('aria-pressed', all ? 'true' : 'false');
+    });
+  }
+
+  syncFromHash(false);
+})();
+</script>
+</body>
+</html>

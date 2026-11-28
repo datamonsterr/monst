@@ -1,0 +1,6 @@
+[licenses]
+# Workspace packages are private until the project chooses a license.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "deny"

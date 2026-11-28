@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "logicalId": "6c00df7a93332ff66ecf3a20b2d8d2205c0fcbdb7f43447554657d05dd979575",
+  "source": "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/mcp-builder",
+  "revision": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+  "category": "management",
+  "installedAt": "2026-11-28T16:35:48.132Z"
+}

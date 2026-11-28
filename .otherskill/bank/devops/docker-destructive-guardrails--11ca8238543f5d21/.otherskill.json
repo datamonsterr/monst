@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "logicalId": "11ca8238543f5d21cd91fb28af413f825e505bca492eb9af86a3cf9e0aa76e21",
+  "source": "https://github.com/docker/skills/tree/19943770ff36bcc38582d7df221e9c3679072705/skills/docker-destructive-guardrails",
+  "revision": "19943770ff36bcc38582d7df221e9c3679072705",
+  "category": "devops",
+  "installedAt": "2026-11-28T16:35:48.255Z"
+}

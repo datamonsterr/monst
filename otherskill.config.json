@@ -1,0 +1,56 @@
+{
+  "bankPath": ".otherskill/bank",
+  "model": "perplexity/pplx-decider-v1.3:free",
+  "fallbackModels": [
+    "perplexity/pplx-decider-flash-v1.3:free"
+  ],
+  "allowPaidModels": false,
+  "scope": "project",
+  "agent": "claude",
+  "agents": [
+    "claude"
+  ],
+  "inheritGlobal": false,
+  "categories": [
+    {
+      "id": "frontend/ui-ux",
+      "description": "Interface design, accessibility, frontend components, visual usability"
+    },
+    {
+      "id": "frontend/storytelling",
+      "description": "Narrative, copywriting, presentations and visual storytelling"
+    },
+    {
+      "id": "backend",
+      "description": "Rust services, async Rust, server APIs, Postgres, databases and backend implementation"
+    },
+    {
+      "id": "testing",
+      "description": "Testing, test-driven development, Playwright browser automation, debugging and verification"
+    },
+    {
+      "id": "management",
+      "description": "Agent skills, Model Context Protocol server development and project workflow guardrails"
+    },
+    {
+      "id": "devops",
+      "description": "Docker, container builds, Compose, Docker Agent, container deployment and sandbox operations"
+    },
+    {
+      "id": "llm",
+      "description": "OpenRouter model selection, model pricing, model capabilities and inference provider performance"
+    }
+  ],
+  "limits": {
+    "concurrency": 4,
+    "retries": 1,
+    "retryDelayMs": 250,
+    "timeoutMs": 10000,
+    "maxRequestBytes": 60000,
+    "maxCandidates": 200,
+    "categoryThreshold": 0.05,
+    "skillThreshold": 0.05,
+    "maxCategories": 20,
+    "maxSkills": 10
+  }
+}

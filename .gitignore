@@ -1,0 +1,9 @@
+# Rust and local agent output
+/target/
+/.claude/settings.local.json
+
+# Imported copies whose pinned sources have no explicit license
+/.claude/skills/use-otherskill
+/.agents/skills/use-otherskill/
+/.otherskill/bank/backend/rust-conventions--*/
+/.otherskill/bank/llm/openrouter-models--*/
