@@ -57,3 +57,16 @@ An isolated SDK can supply `PKG_CONFIG` and `PKG_CONFIG_PATH` for the developmen
 Pair using the code or the QR image picker. Mobile WebViews can offer camera capture through the picker. Confirm the displayed daemon identity before enrolling. The app keeps a persistent device key and a pinned daemon address. Revocation discards the protected state and rotates the device identity. Reconnecting checks any pending intent with the original request ID and refreshes the authorized project view.
 
 The native app accepts `monst://remote/projects/<project>/<session|run|review>/<id>` through the OS deep-link plugin. The daemon authorizes the target before it opens. With eligible preferences, **Show system notification** requests a generic local OS notification. Supported tap events resolve an opaque local record and authorize the target again. A push provider, background delivery, and delivery-to-tap evidence remain outside this local integration. Android and iOS use the Tauri biometric plugin when the OS reports availability. Enrollment and prompts still need verification on physical devices. [Deep links](https://v2.tauri.app/plugin/deep-linking/), [Notifications](https://v2.tauri.app/plugin/notification/), [Biometrics](https://v2.tauri.app/plugin/biometric/)
+
+## Workspace screenshots
+
+| Surface | Desktop | Handset | What to review |
+| --- | --- | --- | --- |
+| E2 spec browser on PR #2 | [Spec graph, 1440 × 900](../../docs/screenshots/e2/spec-graph.png) | [Spec detail, 390 × 844](../../docs/screenshots/e2/spec-handset.png) | Static trace and the accessible spec hierarchy in the E2 build. `E2.TS3.T1.AC1`, `E2.TS3.T2.AC1` |
+| E5 local workbench | [Session activity, 1440 × 1000](../../docs/screenshots/e5/work-session.png) · [Work graph](../../docs/screenshots/e5/work-graph.png) · [Collapsed rail](../../docs/screenshots/e5/work-sidebar-collapsed.png) | [Feature navigation, 390 × 844](../../docs/screenshots/e5/work-handset-drawer.png) | Checkpoint and worker activity, the approved-command composer, and a left drawer for features. `E5.TS3.T1.AC1`, `E5.TS3.T1.AC2` |
+| E8 paired client | [Activity and context, 1280 × 850](../../docs/screenshots/e8/run-detail-1280.png) · [Collapsed rail](../../docs/screenshots/e8/sidebar-collapsed-1280.png) | [Activity, 390 × 850](../../docs/screenshots/e8/run-detail-390.png) · [Navigation drawer](../../docs/screenshots/e8/handset-sheet-390.png) · [Offline snapshot](../../docs/screenshots/e8/offline-390.png) | The same paired work with an optional context panel and controls scoped to the selected daemon. `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3` |
+
+E5 captures use a temporary Git project and a fixture worker. E8 screenshots use
+the browser's synthetic paired project. The separate [runtime integration
+test](../../crates/monst-daemon/tests/remote_bridge.rs) exercises the actual
+iroh path, authorized commands, and restart recovery.
