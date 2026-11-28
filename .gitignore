@@ -7,3 +7,6 @@
 /.agents/skills/use-otherskill/
 /.otherskill/bank/backend/rust-conventions--*/
 /.otherskill/bank/llm/openrouter-models--*/
+
+# Rebuildable local spec index
+/.monst/

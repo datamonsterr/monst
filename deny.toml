@@ -1,6 +1,11 @@
 [licenses]
 # Workspace packages are private until the project chooses a license.
 private = { ignore = true }
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
 
 [bans]
 multiple-versions = "deny"
+skip = [
+    # SQLx 0.9 and tracing-attributes still require Syn 2 during the Syn 3 transition.
+    { name = "syn", version = "2" },
+]

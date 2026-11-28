@@ -25,6 +25,7 @@ rust-version = "1.100.1"
 publish = false
 
 [workspace.dependencies]
+monst-proto = { path = "crates/monst-proto" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

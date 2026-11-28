@@ -5,6 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+monst-proto.workspace = true
+monst-store = { path = "../monst-store" }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[dev-dependencies]
+tempfile = "3"
+
 [lints]
 workspace = true
 

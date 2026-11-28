@@ -24,5 +24,11 @@ for package in monst-proto monst-plugin-host; do
 done
 
 printf '\n==> SQLx workspace query metadata\n'
-DATABASE_URL="${DATABASE_URL:-sqlite::memory:}" \
-    cargo sqlx prepare --check --workspace --no-dotenv -- --locked --workspace --all-targets --all-features
+if [[ -z "${DATABASE_URL:-}" ]]; then
+    sqlx_temp_dir="$(mktemp -d)"
+    trap 'rm -rf -- "$sqlx_temp_dir"' EXIT
+    export DATABASE_URL="sqlite://$sqlx_temp_dir/spec.sqlite"
+    cargo sqlx database create
+    cargo sqlx migrate run --source crates/monst-store/migrations
+fi
+cargo sqlx prepare --check --workspace --no-dotenv -- --locked --workspace --all-targets --all-features
