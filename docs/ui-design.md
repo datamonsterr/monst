@@ -29,56 +29,80 @@ The architecture and the t3code layout references are available here. [Monst arc
 
 ### Desktop
 
-The top bar carries the project switcher, search, connection status and, when available, **Needs review** and the active device or organization. The left rail groups project views by the work they support. **Specs** opens the spec tree. **Plan**, **Evidence**, **Work**, **Operations**, **Design**, and **Infrastructure** open their respective hubs as they ship. **Project settings** groups skills, routing, accounts, secrets, audit, and integrations. Projects, Portfolio, Devices and Cloud are reachable from the project switcher or global settings. Search and direct links work independently of rail visibility.
+Use a compact toolbar about 46 px high for the project switcher, search,
+connection and, when available, **Needs review** and the active device or
+organization. The left rail groups project views by the work they support.
+**Specs** opens the tree. **Plan**, **Evidence**, **Work**, **Operations**,
+**Design**, and **Infrastructure** open their respective hubs as they ship.
+**Project settings** groups skills, routing, accounts, secrets, audit and
+integrations. The project switcher or global settings expose Projects,
+Portfolio, Devices and Cloud.
 
-Use 224–272 px for the rail and 288–352 px for the inspector at full width. Give the rest to the reading area and keep spec prose around 65–75 characters per line. At 800–1199 px the inspector becomes a drawer and the rail can collapse. Below 800 px use the handset pattern. Pane widths and these thresholds are proposed starting points.
+Use 224–272 px for the rail and 240–320 px for the inspector at full width.
+Give the rest to the reading area and keep spec prose around 65–75 characters
+per line. At 800–1199 px the inspector can move below the content or open as a
+drawer. Below 800 px use the handset pattern.
 
 ```text
-┌───────────────────────────────────────────────────────────────────────────────┐
-│ Monst / Acme Checkout ▾       Search specs               Needs review · 2     │
-├─────────────────┬─────────────────────────────────────┬───────────────────────┤
-│ Specs           │ Checkout › Payment retries          │ Selected criterion    │
-│  ▾ Checkout     │ Payment retries                     │ E3.TS2.T7.AC3 · rev 4  │
-│    Payment      │ Approved · revision 4               │ Verification pending  │
-│    Receipts     │ Overview   Links   Timeline         │                       │
-│ Plan            │                                     │ Evidence              │
-│ Evidence        │ Preserve the order through a        │ Last evaluated rev 3  │
-│ Work            │ transient payment error.            │ Open last verdict     │
-│ …               │ ─────────────────────────────────── │                       │
-│ Project settings│ AC3  Retry preserves the order      │ Activity              │
-│                 │      Open criterion →               │ Revision 4 approved   │
-└─────────────────┴─────────────────────────────────────┴───────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│ ◈ Acme Checkout       Search specs                         Local daemon │
+├──────────────────┬───────────────────────────────────┬───────────────────┤
+│ Specs    Work    │ Payment retries                   │ Details           │
+│ ▾ Checkout       │ E3.TS2.T7 · Approved              │ Revision 4        │
+│   ▾ Payment      │ Overview   Links   Timeline       │ Source            │
+│     Payment retries                                  │ Verification      │
+│     Receipts     │ Preserve the order through a      │ Last evaluated    │
+│                  │ transient payment error.          │ revision 3        │
+└──────────────────┴───────────────────────────────────┴───────────────────┘
 ```
 
-The outline keeps its scroll and expansion state while the center changes. The inspector shows a single identified selection with actions and evidence about that selection. Opening an object as the main page preserves a path back to the originating list. A collapsed inspector always leaves one visible **Details** affordance. Wide review, graph, matrix, and diff surfaces can claim the main area without disturbing the project rail.
+The outline keeps its scroll and expansion state while the center changes.
+The inspector shows one identified selection and its actions and evidence.
+Opening an object as the main page preserves a path back to the originating
+list. An inspector that opens as a drawer has a visible **Details** action.
+Wide review, graph, matrix and diff surfaces can claim the main area without
+disturbing the project rail.
 
 ### Handset
 
-One scroll column. The header names the project and screen, and the **Views** button opens the project destinations and a link to the project switcher. At M8 the live graph opens as an ordered, text-first task and worker list with the canvas as a secondary view. **Needs review** jumps to pending human decisions. Opening a criterion, alert, graph node or inspector item pushes one detail screen. Back restores list filters, scroll and the previous focus target. Keep the contextual primary action above the bottom safe area when it is needed.
+Use a single scroll column with a fixed navigation bar above the bottom safe
+area. Keep currently available main destinations, **Search** and **Menu**
+reachable from this bar. **Menu** opens a large scrolling sheet with the
+project switcher, connection, and the relevant expandable project, spec or
+work navigation. The handset toolbar omits the desktop project and search
+controls. Each screen keeps one useful heading and any necessary local
+actions.
+
+Project-grouped session lists use nearly all the height above the bottom
+bar. Keep project groups expandable and row targets at least 44 px tall.
+Where available, **Needs review** jumps to pending human decisions. Opening a
+criterion, run or inspector item opens its detail. Back restores the
+originating list filters, scroll and focus. Keep contextual primary actions
+above the fixed navigation.
 
 ```text
-┌─────────────────────────────────┐   ┌─────────────────────────────────┐
-│ Acme Checkout ▾        Views   │   │ ‹ Live work                     │
-│ Live work        Needs review 2 │   │ Payment retries                 │
-├─────────────────────────────────┤   │ E3.TS2.T7 · Run 42              │
-│ List   Graph                     │   ├─────────────────────────────────┤
-│ Payment retries                  │   │ Claimed         5 / 6 steps     │
-│ Waiting for review               │   │ Verified        1 / 4 criteria  │
-│ Claimed 5/6  ·  Verified 1/4    │   │ Last snapshot   8e3b621          │
-│ Open run →                       │   │ Checkpoints   Verdicts         │
-├─────────────────────────────────┤   ├─────────────────────────────────┤
-│ Receipt email                    │   │ Needs a decision                │
-│ Waiting for Payment retries     │   │ Review interpretation →        │
-└─────────────────────────────────┘   └─────────────────────────────────┘
+┌──────────────────────────────┐   ┌──────────────────────────────┐
+│ Work                         │   │ Acme Checkout          Close │
+│ ▾ Acme Checkout              │   │ All projects    Local daemon │
+│   Payment retries            │   │ Specs    Work                │
+│   Waiting for review         │   │ ▾ Checkout                   │
+│   Receipts                   │   │   ▾ Payment                  │
+│   Running                    │   │     Payment retries          │
+│ ▸ River Store                │   │     Receipts                 │
+│                              │   │                              │
+├──────────────────────────────┤   │                              │
+│ Specs  Work  Search  Menu    │   │                              │
+└──────────────────────────────┘   └──────────────────────────────┘
 ```
 
 On a handset a state matrix shows the selected state’s ordered events, an evidence table becomes one card per record, and a comparison uses one pane at a time with a paired row or a before/after toggle. All can still be read in a linear order. Choose columns or filters explicitly where truncating would hide information such as a plan removal or an evidence source.
 
 ### Shared visual and interaction details
 
-- Use warm paper surfaces, ink text, thin neutral dividers and a deep teal for links, selected navigation, and primary actions. Use an editorial serif for page titles only, a legible sans for controls and reading, and monospace for handles, paths, hashes and stable IDs. Example starting colors are `#F7F5EF` paper, `#202923` ink and `#086458` teal. Pair any warning, error or positive color with visible wording and, when useful, a symbol.
+- Use a dark-only palette across desktop, handset and embedded views. Use `#101211` for the canvas, `#181b19` for panels, `#141715` for the rail, `#edf1ee` for text, `#a5afa9` for muted text, and `#303832` for dividers. Use `#82d3b9` for the primary accent, `#20322b` for selected surfaces, `#efb77c` for warnings, and `#ec9a9b` for errors. Pair status colors with text. Use compact sans typography, medium-weight headings and monospace for handles, paths, hashes and stable IDs.
+- Give each screen one primary heading. Omit breadcrumbs, duplicate headings and decorative eyebrows. Keep hierarchy in the expandable rail or sheet and expose relevant parent or child links with their records.
 - Place title and scope first, work or evidence second, and provenance next to the relevant number or event. Show approval state, recorded evidence and connection status in separate positions. Use named counts when they support a decision and display **Unavailable** when a denominator or permission is missing.
-- Use native link, button, list, table and form semantics. The shell has a skip link and landmarks for project navigation, main and inspector. Focus follows a new screen heading, returns to the invoking control when dismissing a sheet or dialog, and stays in the affected area after an error. Use labelled text actions, visible focus, 44 × 44 px handset targets, and a reduced-motion option. Where a tree or grid uses arrow keys, keep an ordinary list or grouped form available. Avoid an auto-scrolling stream stealing focus.
+- Use native link, button, list, table and form semantics. The shell has a skip link and landmarks for project navigation, main, inspector and handset views. Focus follows a new screen heading, returns to the invoking control when dismissing a sheet or dialog with Close or Escape, and stays in the affected area after an error. Use labelled text actions, visible focus, 44 × 44 px handset targets, and a reduced-motion option. Where a tree or grid uses arrow keys, keep an ordinary list or grouped form available. Avoid an auto-scrolling stream stealing focus.
 - In comparison, use aligned before/after rows and text for added, removed and changed fields. Offer the graph as a keyboard-operable list of nodes and relationships. Range changes, pointer gestures, resizing and drag actions each have a button or keyboard counterpart.
 
 ## Route, state, and permission rules
@@ -113,12 +137,12 @@ Each section identifies the desktop job and its handset adaptation. State descri
 | Surface and route | Composition and boundary | Actions and permissions |
 | --- | --- | --- |
 | Project entry · M2 · `/`, `/projects` | `AppShell` frames the connection and project list. `ProjectLanding` shows permitted projects, attached daemon or organization, and recent spec. Handset opens one project list with a clear switch action. | Read lists and opens projects. A local repository attach flow, when enabled, requires Manage project and identifies the daemon that owns the path. The browser can present a daemon-side selection. Native folder choice is a Tauri capability at M8. |
-| Spec tree and detail · M2 · `/projects/:projectId/specs`, `/projects/:projectId/specs/:specId?rev=N` | `SpecTree` groups epics, technical specs, tasks, criteria, and cross-cutting NFRs. `SpecReader` shows breadcrumb, title, body, children and relevant metadata. `ContextInspector` handles one selected object. Handset uses an outline screen and a dedicated reader. | Read selects a node or revision, opens a child and copies its stable link. |
-| Spec search · M2 · `/projects/:projectId/search?q=&kind=` | `SpecSearch` shows matched handles, titles, body excerpts and full breadcrumb. Keep term and kind filters in the URL. Provide visible search as well as a desktop shortcut. | Read queries the project’s permitted spec index and follows a hit to its canonical detail. |
+| Spec tree and detail · M2 · `/projects/:projectId/specs`, `/projects/:projectId/specs/:specId?rev=N` | `SpecTree` groups epics, technical specs, tasks, criteria, and cross-cutting NFRs. `SpecReader` shows the title, body, children and relevant metadata. `ContextInspector` handles one selected object. Handset opens the outline from **Menu** and the selected resource in a dedicated reader. | Read selects a node or revision, opens a child and copies its stable link. |
+| Spec search · M2 · `/projects/:projectId/search?q=&kind=` | `SpecSearch` shows matched handles, titles and body excerpts where available. Keep term and kind filters in the URL. Open it from the desktop toolbar or the handset bottom navigation. | Read queries the project’s permitted spec index and follows a hit to its canonical detail. |
 | Links · M2, coverage M4 · `/projects/:projectId/specs/:specId/links?rev=N&source=` | `SpecLinks` lists files, symbols and commits with provenance, and adds related artifacts as modules ship. Rows open a bounded detail in the inspector or a handset screen. | Read filters by source and opens authorized records. Repository links require the appropriate access. |
 | Timeline · M2, revisions and lineage M3 · `/projects/:projectId/specs/:specId/timeline?rev=N#event-:eventId` | `SpecTimeline` begins with indexed commit events. Later revisions, split or merge lineage, evidence and verdicts appear as attributable events with filters by kind. Handset uses a chronological list. | Read opens a commit, revision, recorded event or a successor spec when permitted. |
 
-**When empty,** project entry offers connection or authorized attach. An empty index shows repository and index status. Search with no matches retains the query. Links and timeline name the selected revision and missing records. **While loading,** keep the selected project and spec breadcrumb while each pane resolves. **On error,** repo missing, parse failure, index error, and missing revision give distinct recovery paths. **When disconnected,** show an authorized cached tree and reader when available, label its time, and flag offline search coverage. The current M2 revision and timeline stay readable without an edit or approval control.
+**When empty,** project entry offers connection or authorized attach. An empty index shows repository and index status. Search with no matches retains the query. Links and timeline name the selected revision and missing records. **While loading,** keep the selected project and resource heading while each pane resolves. **On error,** repo missing, parse failure, index error, and missing revision give distinct recovery paths. **When disconnected,** show an authorized cached tree and reader when available, label its time, and flag offline search coverage. The current M2 revision and timeline stay readable without an edit or approval control.
 
 ### Q&A, editor, state grid, and approval
 
@@ -264,11 +288,11 @@ The entire client reads the same redacted verdict projection. Sealed tests remai
 
 ## Implementation boundaries
 
-The future product uses Dioxus 0.7 compiled to WebAssembly. `monstd` serves the browser bundle and Tauri 2 wraps the same UI for desktop and mobile at M8. Dioxus owns screen layout and route state. The static companion preview illustrates the design from local fixtures.
+The M2 viewer uses Dioxus 0.7 server rendering with native HTML links and a local stylesheet. The planned browser bundle uses Dioxus WebAssembly. Tauri 2 wraps the shared UI at M8. Dioxus owns screen layout and route state. The static companion preview illustrates the design from local fixtures.
 
 | Boundary | Responsibility |
 | --- | --- |
-| Dioxus route and shell | `AppShell`, `ProjectRail`, `HandsetShell`, `ContextInspector`, `ReviewQueue`, and route-level error/loading/connection presenters. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset route. |
+| Dioxus route and shell | `AppShell`, `ProjectRail`, `HandsetShell`, `ContextInspector`, `ReviewQueue`, and route-level error/loading/connection presenters. The shared shell owns the dark palette, toolbar density, fixed handset bar and project menu. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset route. |
 | Client to daemon or Cloud | Share `monst-proto` types. HTTP reads and commands and WebSocket event updates use the typed API. The data layer handles canonical routes, snapshots, event gaps and reconciliation. Services own permissions, stored audit, graph/evidence state, queues, sessions, secret reads, and verdict redaction. |
 | Dioxus graph and `monst-ui-graph` | `DependencyView`, `LiveWork`, and `InfraTopology` own typed selections, state, readable list and controls. The wrapper uses Cytoscape.js with ELK through wasm-bindgen to measure, lay out, draw, hit-test, pan and zoom. The wrapper accepts authorized node and edge IDs, labels and styles and returns selected IDs and viewport events. Derive both graph and list from the same data. Wrapper failure leaves the list and navigation available. |
 | Editor, visual artifacts and comparisons | Dioxus owns draft state, pin list, viewport controls, annotation records, comparison rows and review flow. The design frame isolates artifact rendering and only emits allowed selection events. Artifact content has no direct access to privileged shell or daemon commands. Infrastructure change lists and textual state matrices remain ordinary UI. |

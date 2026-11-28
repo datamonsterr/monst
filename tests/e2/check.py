@@ -282,7 +282,7 @@ def check_browser(binary, project, revision, engine, executable):
         url = f"{specs}/{TASK}"
         with sync_playwright() as playwright:
             browser = getattr(playwright, engine).launch(executable_path=executable)
-            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
             errors = []
             external = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -290,6 +290,9 @@ def check_browser(binary, project, revision, engine, executable):
             page.goto(homepage)
             page.get_by_role("link", name="Browse specs").click()
             expect(page.get_by_role("heading", name="Specs", exact=True)).to_be_visible()
+            assert page.locator(".app-topbar").bounding_box()["height"] == 46
+            assert page.locator("html").evaluate("(html) => getComputedStyle(html).backgroundColor") == "rgb(16, 18, 17)"
+            assert page.get_by_role("navigation", name="Views", exact=True).count() == 0
             outline = page.get_by_role("navigation", name="Project navigation")
             assert outline.locator(".tree-list").first.locator(":scope > li > details > summary .tree-handle, :scope > li > .tree-leaf .tree-handle").all_text_contents() == ["E1", "E2", "E10", "E11"]
             outline.get_by_role("link", name="E2 Trace and spec search").click()
@@ -297,8 +300,11 @@ def check_browser(binary, project, revision, engine, executable):
             outline.get_by_role("link", name="E2.TS1.T1 Check Git trailers").click()
             expect(page).to_have_url(url)
             expect(page.get_by_role("heading", name="Check Git trailers")).to_be_visible()
+            assert page.locator("h1").count() == 1
+            assert page.get_by_role("navigation", name="Breadcrumb").count() == 0
+            expect(page.get_by_role("complementary", name="Selection details").get_by_role("link", name="E2.TS1 Git tracing")).to_be_visible()
             expect(page.get_by_text("Inspect static attribution across repository history.")).to_be_visible()
-            expect(page.get_by_text("Validate the trailer", exact=True).last).to_be_visible()
+            expect(page.get_by_role("main").get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
             expect(page.get_by_text("traced.rs", exact=True)).to_be_visible()
             expect(page.get_by_text("Symbol tag", exact=True).first).to_be_visible()
             expect(page.get_by_text("Commit trailer", exact=True).first).to_be_visible()
@@ -335,17 +341,53 @@ def check_browser(binary, project, revision, engine, executable):
             expect(search).to_be_focused()
             search.fill("unknown terminal trailers")
             search.press("Enter")
-            expect(page.get_by_role("heading", name="1 results")).to_be_visible()
+            expect(page.get_by_text("1 result", exact=True)).to_be_visible()
+            assert page.get_by_role("searchbox").count() == 1
             expect(page.get_by_role("main").get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
-            handset = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+            handset = browser.new_page(
+                viewport={"width": 390, "height": 844}, has_touch=True, color_scheme="light",
+            )
+            handset.on("pageerror", lambda error: errors.append(str(error)))
+            handset.on("request", lambda request: external.append(request.url) if not request.url.startswith(homepage) else None)
             handset.goto(url)
             expect(handset.get_by_role("heading", name="Check Git trailers")).to_be_visible()
-            expect(handset.get_by_role("link", name="Spec tree")).to_be_visible()
+            assert handset.get_by_role("searchbox").count() == 0
+            assert handset.get_by_role("navigation", name="Project navigation").count() == 0
+            views = handset.get_by_role("navigation", name="Views", exact=True)
+            bounds = views.bounding_box()
+            assert bounds["y"] + bounds["height"] == 844
+            assert handset.locator("html").evaluate("(html) => getComputedStyle(html).colorScheme") == "dark"
+            menu = views.get_by_role("button", name="Menu", exact=True)
+            assert menu.bounding_box()["height"] >= 44
+            menu.click()
+            sheet = handset.get_by_role("dialog")
+            expect(sheet).to_be_visible()
+            expect(sheet.get_by_role("button", name="Close menu")).to_be_focused()
+            assert sheet.bounding_box()["height"] > 700
+            expect(sheet.get_by_role("link", name="All projects")).to_be_visible()
+            expect(sheet.get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
+            handset.keyboard.press("Escape")
+            expect(sheet).to_have_count(0)
+            expect(menu).to_be_focused()
+            menu.click()
+            sheet.get_by_role("button", name="Close menu").click()
+            expect(menu).to_be_focused()
+            views.get_by_role("link", name="Search", exact=True).click()
+            expect(handset.get_by_role("heading", name="Search specs")).to_be_visible()
+            expect(views.get_by_role("link", name="Search", exact=True)).to_have_attribute("aria-current", "page")
+            expect(handset.get_by_role("searchbox", name="Query")).to_be_visible()
+            views.get_by_role("link", name="Specs", exact=True).click()
+            handset.get_by_role("link", name="Graph", exact=True).click()
+            expect(handset.get_by_role("region", name="Spec graph")).to_be_visible()
+            handset.goto(url + "/links")
+            expect(handset.get_by_text("traced.rs", exact=True)).to_be_visible()
+            handset.goto(url + "/timeline")
+            expect(handset.get_by_text(revision, exact=True)).to_be_visible()
             assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
             assert not errors and not external, (errors, external)
             browser.close()
     assert markdown() == before and git(project, "status", "--porcelain=v1", "--", "specs").stdout == status
-    print(f"Playwright {engine}: navigation, direct links, search, static trace, timeline, errors, handset and read-only Markdown passed", flush=True)
+    print(f"Playwright {engine}: navigation, direct links, search, static trace, timeline, errors, dark handset menu, focus and read-only Markdown passed", flush=True)
 
 
 def main():

@@ -23,7 +23,8 @@ canonical ULID. Add `/links` or `/timeline` to inspect attribution. Events are
 ordered by Git committer time from newest to oldest, with the full commit ID in
 ascending order when times match. A timeline row can be linked with
 `#event-<commit-id>`. Search uses the same full-text index as the CLI. Press
-`/` to focus search on desktop.
+`/` to focus search on desktop. On handset, **Search** is in the bottom bar and
+**Menu** opens the project and spec tree.
 
 A commit trailer attributes a commit and its changed paths to the named spec.
 A tag such as `// @spec E2.TS1.T3` in a comment immediately above a named Rust

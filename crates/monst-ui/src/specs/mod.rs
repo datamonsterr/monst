@@ -223,12 +223,10 @@ pub fn render_projects(project: &Project, count: usize) -> String {
                 project: None,
                 rail: rsx! {},
                 section { class: "project-entry",
-                    p { class: "eyebrow", "Workspace" }
                     h1 { "Projects" }
                     div { class: "project-card",
-                        div { class: "project-emblem", aria_hidden: "true", "M" }
                         div {
-                            h2 { a { href: "{href}", "{name}" } }
+                            h2 { "{name}" }
                             p { "{count} indexed spec nodes" }
                             if let Some(revision) = revision {
                                 p { class: "mono", "HEAD {revision}" }
@@ -273,6 +271,7 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
         Screen::Search { query, .. } => (None, query.clone()),
         Screen::Error { .. } => (None, String::new()),
     };
+    let search_active = matches!(screen, Screen::Search { .. });
     let status = ShellProject {
         name: catalog.project.name.clone(),
         search_href,
@@ -281,10 +280,9 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
         nav: vec![NavLink {
             label: "Specs".to_owned(),
             href: base.clone(),
-            active: true,
+            active: !search_active,
         }],
     };
-    let show_outline_on_phone = matches!(screen, Screen::Browse { .. });
     let inspector = match &screen {
         Screen::Detail { id, evidence, .. } => catalog.node(id).map(|node| {
             rsx! { reader::Inspector { node: node.clone(), evidence: evidence.clone(), catalog: catalog.clone() } }
@@ -294,7 +292,8 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
     rsx! {
         PageShell {
             project: Some(status),
-            rail: rsx! { tree::Outline { catalog: catalog.clone(), active, show_outline_on_phone } },
+            rail: rsx! { tree::Outline { catalog: catalog.clone(), active } },
+            search_active,
             inspector,
             match screen {
                 Screen::Browse { view, focus } => rsx! { tree::Browse { catalog, view, focus } },

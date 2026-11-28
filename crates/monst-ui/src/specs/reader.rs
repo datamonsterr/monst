@@ -18,24 +18,12 @@ pub(super) fn Reader(catalog: Rc<Catalog>, id: String, tab: Tab, evidence: Evide
     let Some(node) = catalog.node(&id) else {
         return rsx! {};
     };
-    let base = catalog.specs_href();
     let href = catalog.spec_href(&id);
     let links_href = format!("{href}/links");
     let timeline_href = format!("{href}/timeline");
     rsx! {
         article { class: "screen-content spec-reader",
-            a { class: "back-link handset-back", href: "{base}", "← Spec tree" }
-            nav { class: "breadcrumb", aria_label: "Breadcrumb",
-                ol {
-                    li { a { href: "{base}", "Specs" } }
-                    for parent in catalog.ancestry(node) {
-                        li { key: "{parent.id}", a { title: "{parent.title}", href: catalog.spec_href(&parent.id), "{parent.handle}" } }
-                    }
-                    li { aria_current: "page", "{node.handle}" }
-                }
-            }
             header { class: "reader-header",
-                p { class: "eyebrow", "{node.kind.label()}" }
                 h1 { "{node.title}" }
                 div { class: "reader-meta",
                     code { "{node.handle}" }
@@ -88,6 +76,9 @@ fn Overview(catalog: Rc<Catalog>, node: Node, evidence: Evidence) -> Element {
 #[component]
 pub(super) fn Inspector(catalog: Rc<Catalog>, node: Node, evidence: Evidence) -> Element {
     let href = catalog.spec_href(&node.id);
+    let files = evidence.files.len();
+    let commits = evidence.commits.len();
+    let parent = node.parent_id.as_deref().and_then(|id| catalog.node(id));
     rsx! {
         div { class: "inspector-content",
             h2 { "Details" }
@@ -97,14 +88,16 @@ pub(super) fn Inspector(catalog: Rc<Catalog>, node: Node, evidence: Evidence) ->
                 div { dt { "Status" } dd { "{node.status}" } }
                 div { dt { "Stable ID" } dd { code { "{node.id}" } } }
                 div { dt { "Source" } dd { code { "{node.path}" } } }
+                if let Some(parent) = parent {
+                    div { dt { "Parent" } dd { a { href: catalog.spec_href(&parent.id), "{parent.handle} {parent.title}" } } }
+                }
                 if let Some(revision) = &catalog.project.revision {
                     div { dt { "Checkout" } dd { code { title: "{revision}", "{short_id(revision)}" } } }
                 }
             }
             div { class: "inspector-trace",
-                h3 { "Static trace" }
-                a { href: "{href}/links", "{evidence.files.len()} linked files", span { aria_hidden: "true", " →" } }
-                a { href: "{href}/timeline", "{evidence.commits.len()} linked commits", span { aria_hidden: "true", " →" } }
+                a { href: "{href}/links", if files == 1 { "1 linked file" } else { "{files} linked files" }, span { aria_hidden: "true", " →" } }
+                a { href: "{href}/timeline", if commits == 1 { "1 linked commit" } else { "{commits} linked commits" }, span { aria_hidden: "true", " →" } }
             }
         }
     }

@@ -5,11 +5,7 @@ use dioxus::prelude::*;
 use super::{Catalog, Kind, Node, View};
 
 #[component]
-pub(super) fn Outline(
-    catalog: Rc<Catalog>,
-    active: Option<String>,
-    show_outline_on_phone: bool,
-) -> Element {
+pub(super) fn Outline(catalog: Rc<Catalog>, active: Option<String>) -> Element {
     let expanded = active
         .as_deref()
         .and_then(|id| catalog.node(id))
@@ -23,8 +19,8 @@ pub(super) fn Outline(
             ids
         });
     rsx! {
-        div { class: if show_outline_on_phone { "spec-outline show-on-phone" } else { "spec-outline" },
-            h2 { "Spec tree" }
+        div { class: "spec-outline",
+            h2 { class: "visually-hidden", "Spec tree" }
             if catalog.nodes.is_empty() {
                 p { class: "outline-empty", "No specs indexed." }
             }
@@ -124,7 +120,6 @@ pub(super) fn Browse(catalog: Rc<Catalog>, view: View, focus: Option<String>) ->
                 GraphView { catalog: catalog.clone(), focus }
             } else {
                 section { class: "list-section",
-                    h2 { "Epic outline" }
                     ul { class: "data-list",
                         for node in catalog.children(None) {
                             NodeRow { key: "{node.id}", catalog: catalog.clone(), node: node.clone() }
@@ -212,13 +207,11 @@ pub(super) fn Search(
     hits: Vec<String>,
 ) -> Element {
     let action = format!("/projects/{}/search", catalog.project.id);
-    let base = catalog.specs_href();
     rsx! {
         section { class: "screen-content search-screen",
-            a { class: "back-link", href: "{base}", "← Specs" }
             h1 { "Search specs" }
             form { class: "search-filters", action: "{action}", method: "get",
-                label { "Query", input { name: "q", value: "{query}", r#type: "search" } }
+                label { "Query", input { id: "spec-search-query", name: "q", value: "{query}", r#type: "search" } }
                 label { "Kind",
                     select { name: "kind",
                         option { value: "", "All kinds" }
@@ -232,7 +225,7 @@ pub(super) fn Search(
             if hits.is_empty() {
                 p { class: "notice", if query.trim().is_empty() { "Enter a title, handle or term." } else { "No specs match this query." } }
             } else {
-                h2 { "{hits.len()} results" }
+                p { class: "search-result-count", if hits.len() == 1 { "1 result" } else { "{hits.len()} results" } }
                 ul { class: "data-list",
                     for id in hits {
                         if let Some(node) = catalog.node(&id) {
