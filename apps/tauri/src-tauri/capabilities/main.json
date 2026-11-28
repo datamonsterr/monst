@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Monst's bundled client window",
+  "windows": ["main"],
+  "permissions": ["core:event:default"]
+}
