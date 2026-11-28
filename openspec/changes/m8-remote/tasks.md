@@ -6,7 +6,7 @@ Start this change after the M7 gate passes. Check each item as its canonical acc
 
 ## 2. Pairing, device access, and revocation
 
-- [ ] 2.1 E8.TS2.T1 Enroll devices using expiring invitations. `01M8HJAB27WHW6CCPXW2Z9BWZ8`
+- [x] 2.1 E8.TS2.T1 Enroll devices using expiring invitations. `01M8HJAB27WHW6CCPXW2Z9BWZ8`
 
 ## 3. Desktop, handset, and notifications
 

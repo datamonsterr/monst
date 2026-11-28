@@ -1,11 +1,30 @@
 [licenses]
 # Workspace packages are private until the project chooses a license.
 private = { ignore = true }
-allow = ["Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-3-Clause", "MIT", "Unicode-3.0", "Zlib"]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
 
+# The optional browser relay stream uses these permissively licensed packages.
 exceptions = [
-    # Dioxus's dynamic loader uses the permissive ISC license.
-    { allow = ["ISC"], crate = "libloading@0.8.9" },
+    { crate = "async_io_stream@=0.3.3", allow = ["Unlicense"] },
+    { crate = "pharos@=0.5.3", allow = ["Unlicense"] },
+    { crate = "ws_stream_wasm@=0.7.5", allow = ["Unlicense"] },
+]
+
+[advisories]
+ignore = [
+    # iroh 1.5's netwatch 0.20.2 uses chrono on Windows only. This is an
+    # unmaintained notice, and no compatible Windows upstream release removes it yet.
+    { id = "RUSTSEC-2026-0543", reason = "Windows-only iroh netwatch dependency has no maintained compatible release" },
 ]
 
 [bans]
@@ -38,4 +57,31 @@ skip = [
     { name = "windows_x86_64_gnu", version = "=0.52.6" },
     { name = "windows_x86_64_gnullvm", version = "=0.52.6" },
     { name = "windows_x86_64_msvc", version = "=0.52.6" },
+    # iroh adds parallel generations of QUIC, platform and browser bridge dependencies.
+    { name = "base64", version = "=0.22.1" },
+    { name = "crypto-common", version = "=0.1.7" },
+    { name = "getrandom", version = "=0.2.17" },
+    { name = "hashbrown", version = "=0.14.5" },
+    { name = "lru", version = "=0.18.5" },
+    { name = "synstructure", version = "=0.13.2" },
+    { name = "thiserror", version = "=1.0.69" },
+    { name = "thiserror-impl", version = "=1.0.69" },
+    { name = "jni", version = "=0.21.1" },
+    { name = "jni-sys", version = "=0.3.1" },
+    { name = "windows-core", version = "=0.62.2" },
+    { name = "windows-implement", version = "=0.60.2" },
+    { name = "windows-interface", version = "=0.59.3" },
+    { name = "windows-link", version = "=0.2.1" },
+    { name = "windows-result", version = "=0.4.1" },
+    { name = "windows-strings", version = "=0.5.1" },
+    { name = "windows-sys", version = "=0.45.0" },
+    { name = "windows-sys", version = "=0.52.0" },
+    { name = "windows-targets", version = "=0.42.2" },
+    { name = "windows_aarch64_gnullvm", version = "=0.42.2" },
+    { name = "windows_aarch64_msvc", version = "=0.42.2" },
+    { name = "windows_i686_gnu", version = "=0.42.2" },
+    { name = "windows_i686_msvc", version = "=0.42.2" },
+    { name = "windows_x86_64_gnu", version = "=0.42.2" },
+    { name = "windows_x86_64_gnullvm", version = "=0.42.2" },
+    { name = "windows_x86_64_msvc", version = "=0.42.2" },
 ]

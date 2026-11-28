@@ -18,27 +18,36 @@ path = "src/main.rs"
 name = "monstd-sessions"
 path = "src/bin/monstd_sessions.rs"
 
+[[bin]]
+name = "monstd-remote"
+path = "src/remote/main.rs"
+
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "ws"] }
 clap = { version = "4", features = ["derive"] }
+iroh = { version = "1.5", default-features = false, features = ["tls-ring"] }
 monst-harness = { path = "../monst-harness" }
 monst-orchestrator = { path = "../monst-orchestrator" }
 monst-plugin-host = { path = "../monst-plugin-host" }
 monst-mcp = { path = "../monst-mcp" }
+monst-net = { path = "../monst-net" }
 monst-proto = { path = "../monst-proto" }
 monst-store = { path = "../monst-store" }
 monst-trace = { path = "../monst-trace" }
 monst-ui = { path = "../monst-ui" }
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 http-body-util = "0.1"
-tempfile = "3"
+iroh-relay = { version = "1.5", default-features = false, features = ["server", "tls-ring"] }
 tokio-tungstenite = "0.29"
 tower = "0.5"
