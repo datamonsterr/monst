@@ -64,6 +64,7 @@ pub struct Node {
 pub struct Attribution {
     pub source: String,
     pub revision: Option<String>,
+    pub work_available: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,16 +273,24 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
         Screen::Error { .. } => (None, String::new()),
     };
     let search_active = matches!(screen, Screen::Search { .. });
+    let mut nav = vec![NavLink {
+        label: "Specs".to_owned(),
+        href: base.clone(),
+        active: !search_active,
+    }];
+    if catalog.project.work_available {
+        nav.push(NavLink {
+            label: "Work".to_owned(),
+            href: format!("/projects/{}/work", catalog.project.id),
+            active: false,
+        });
+    }
     let status = ShellProject {
         name: catalog.project.name.clone(),
         search_href,
         query,
         online: true,
-        nav: vec![NavLink {
-            label: "Specs".to_owned(),
-            href: base.clone(),
-            active: !search_active,
-        }],
+        nav,
     };
     let inspector = match &screen {
         Screen::Detail { id, evidence, .. } => catalog.node(id).map(|node| {

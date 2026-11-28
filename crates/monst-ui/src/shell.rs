@@ -129,7 +129,7 @@ fn MobileNavigation(project: ShellProject, search_active: bool, rail: Element) -
     rsx! {
         nav { class: "mobile-nav", aria_label: "Views",
             for link in project.nav.iter().filter(|link| link.href != project.search_href).take(3) {
-                a { key: "{link.href}", href: "{link.href}", aria_current: link.active.then_some("page"), "{link.label}" }
+                a { key: "{link.href}", href: mobile_href(&link.href), aria_current: link.active.then_some("page"), "{link.label}" }
             }
             a { href: "{project.search_href}", aria_current: search_active.then_some("page"), "Search" }
             button {
@@ -179,4 +179,12 @@ pub fn render_document_with_styles(title: &str, style_paths: &[&str], screen: El
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">{escaped_title}<link rel=\"stylesheet\" href=\"{SHELL_STYLESHEET_PATH}\">{styles}<script src=\"{SHELL_SCRIPT_PATH}\" defer></script></head><body>{content}</body></html>"
     )
+}
+
+fn mobile_href(href: &str) -> String {
+    if href.ends_with("/work") {
+        format!("{href}?view=list")
+    } else {
+        href.to_owned()
+    }
 }
