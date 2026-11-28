@@ -1832,6 +1832,7 @@ dependencies = [
  "monst-harness",
  "monst-mcp",
  "monst-orchestrator",
+ "monst-plugin-host",
  "monst-proto",
  "monst-store",
  "monst-trace",

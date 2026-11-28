@@ -63,12 +63,12 @@ def prepare(seconds):
         directory = root / alias
         directory.mkdir()
         accounts.append({"alias": alias, "directory": str(directory), "model": "fixture-sonnet",
-                         "projects": ["project"], "capacity": 2, "priority": 2 - index})
+                         "projects": ["local"], "capacity": 2, "priority": 2 - index})
     configuration = {
         "claude_executable": str(worker), "worker_timeout_seconds": seconds + 30,
         "orchestrator": {
             "state_directory": str(root / "state"), "worktree_directory": str(root / "worktrees"),
-            "projects": [{"project": "project", "repository": str(repository), "target": "main", "tasks": tasks}],
+            "projects": [{"project": "local", "repository": str(repository), "target": "main", "tasks": tasks}],
             "accounts": accounts,
         },
     }
@@ -80,14 +80,14 @@ def prepare(seconds):
 def request(url, route, data=None):
     body = None if data is None else json.dumps(data).encode()
     headers = {} if body is None else {"Content-Type": "application/json"}
-    with urlopen(Request(url.rstrip("/") + "/api/projects/project/sessions" + route, data=body, headers=headers), timeout=15) as response:
+    with urlopen(Request(url.rstrip("/") + "/api/projects/local/sessions" + route, data=body, headers=headers), timeout=15) as response:
         return json.load(response)
 
 def stage(url):
     for key, *_ in TASKS:
         receipt = request(url, "/commands", {"request_id": f"fixture-{key}", "command": {"type": "start", "task": key}})
         print(f"{key}: {receipt['run']}")
-    print(f"Work: {url.rstrip('/')}/projects/project/work")
+    print(f"Work: {url.rstrip('/')}/projects/local/work")
 
 def wait(url):
     deadline = time.monotonic() + 12
@@ -99,7 +99,7 @@ def wait(url):
             blockers = {key: (run["blocker"] or {}).get("type") for key, run in runs.items()}
             if (controls.get("route") or {}).get("account") == "local-maple" and controls["checkpoints"] \
                     and blockers["queue-revalidation"] == "traced_files" and blockers["checkpoint-handoff"] == "dependencies":
-                print(f"Run detail: {url.rstrip('/')}/projects/project/runs/{controls['run']}")
+                print(f"Run detail: {url.rstrip('/')}/projects/local/runs/{controls['run']}")
                 return
         time.sleep(0.2)
     raise SystemExit("fixture did not reach the expected running/failover and blocked states")

@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+default-run = "monstd"
+
 [lints]
 workspace = true
 
@@ -12,12 +14,17 @@ workspace = true
 name = "monstd"
 path = "src/main.rs"
 
+[[bin]]
+name = "monstd-sessions"
+path = "src/bin/monstd_sessions.rs"
+
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "ws"] }
 clap = { version = "4", features = ["derive"] }
 monst-harness = { path = "../monst-harness" }
 monst-orchestrator = { path = "../monst-orchestrator" }
+monst-plugin-host = { path = "../monst-plugin-host" }
 monst-mcp = { path = "../monst-mcp" }
 monst-proto = { path = "../monst-proto" }
 monst-store = { path = "../monst-store" }

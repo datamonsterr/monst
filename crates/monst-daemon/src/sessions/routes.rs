@@ -34,6 +34,7 @@ pub(super) fn router(runtime: SessionRuntime) -> Router {
             get(history),
         )
         .route("/api/session-accounts/{alias}", put(account_policy))
+        .merge(super::ui::router())
         .route_layer(DefaultBodyLimit::max(8 * 1024))
         .route_layer(middleware::from_fn(local_only))
         .with_state(runtime)

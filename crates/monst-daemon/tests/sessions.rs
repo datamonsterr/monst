@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     pin::Pin,
     process::Command,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -522,6 +522,248 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "re
         assert!(tokio::time::Instant::now() < deadline, "run did not finish");
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
+
+    runtime.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn live_work_ui_routes_and_form_actions_work_on_loopback() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let config = setup_config(temp.path())?;
+    let runtime = SessionRuntime::from_harness(config, Arc::new(ScriptedHarness)).await?;
+
+    let addr: SocketAddr = "127.0.0.1:7824".parse()?;
+    let router = runtime.standalone_router(addr)?;
+    let host = addr.to_string();
+
+    // Render live work graph, list, sessions, accounts, and assets.
+    for (uri, needle) in [
+        ("/projects/local/work", "app-shell"),
+        ("/projects/local/work?view=list", "work-list"),
+        ("/projects/local/sessions", "Approved tasks"),
+        ("/projects/local/settings/accounts", "cedar"),
+        ("/assets/work.css", ".work-graph-canvas"),
+        ("/assets/work.js", "WebSocket"),
+    ] {
+        let req = Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header("host", &host)
+            .body(Body::empty())?;
+        let resp = router.clone().oneshot(req).await?;
+        assert_eq!(resp.status(), StatusCode::OK, "GET {uri}");
+        let body = String::from_utf8(resp.into_body().collect().await?.to_bytes().to_vec())?;
+        assert!(body.contains(needle), "missing {needle} in {uri}");
+    }
+
+    // Cross-origin form submission must be rejected.
+    let bad_form = Request::builder()
+        .method("POST")
+        .uri("/projects/local/work/commands")
+        .header("host", &host)
+        .header("origin", "http://evil.example")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(
+            "action=start&target=events-task&request_id=ui-bad",
+        ))?;
+    assert_eq!(
+        router.clone().oneshot(bad_form).await?.status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Same-origin form submission starts the task and redirects.
+    let good_form = Request::builder()
+        .method("POST")
+        .uri("/projects/local/work/commands")
+        .header("host", &host)
+        .header("origin", format!("http://{host}"))
+        .header("sec-fetch-site", "same-origin")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from(
+            "action=start&target=events-task&request_id=ui-start-1",
+        ))?;
+    let post_resp = router.clone().oneshot(good_form).await?;
+    assert_eq!(post_resp.status(), StatusCode::SEE_OTHER);
+    let location = post_resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing redirect location")?;
+    let run_id = location
+        .split("inspect=")
+        .nth(1)
+        .ok_or("missing run id in redirect")?;
+
+    let detail_req = Request::builder()
+        .method("GET")
+        .uri(format!("/projects/local/runs/{run_id}"))
+        .header("host", &host)
+        .body(Body::empty())?;
+    let detail_resp = router.oneshot(detail_req).await?;
+    assert_eq!(detail_resp.status(), StatusCode::OK);
+    let detail_body =
+        String::from_utf8(detail_resp.into_body().collect().await?.to_bytes().to_vec())?;
+    assert!(detail_body.contains("Ordered output and event ledger"));
+    assert!(detail_body.contains("Verification unavailable"));
+
+    runtime.shutdown().await;
+    Ok(())
+}
+
+struct RecordingPlugin {
+    project: monst_plugin_host::ProjectId,
+    fail_on_event: bool,
+    events: Arc<Mutex<Vec<monst_plugin_host::PluginEvent>>>,
+}
+
+impl monst_plugin_host::BuiltinPlugin for RecordingPlugin {
+    fn register(
+        &mut self,
+        request: monst_plugin_host::RegisterRequest,
+    ) -> monst_plugin_host::PluginFuture<'_, monst_plugin_host::Registration> {
+        let project = self.project.clone();
+        Box::pin(async move {
+            let mut projects = BTreeSet::new();
+            projects.insert(project);
+            let mut capabilities = BTreeSet::new();
+            capabilities.insert(monst_plugin_host::Capability::SessionEvents);
+            Ok(monst_plugin_host::Registration {
+                contract_version: request.contract_version,
+                projects,
+                capabilities,
+            })
+        })
+    }
+
+    fn on_event<'a>(
+        &'a mut self,
+        event: &'a monst_plugin_host::PluginEvent,
+    ) -> monst_plugin_host::PluginFuture<'a, ()> {
+        let fail = self.fail_on_event;
+        let events = Arc::clone(&self.events);
+        let event = event.clone();
+        Box::pin(async move {
+            if fail {
+                return Err("plugin callback fault".to_owned());
+            }
+            if let Ok(mut guard) = events.lock() {
+                guard.push(event);
+            }
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn plugin_host_delivers_scoped_events_and_isolates_failures() -> TestResult {
+    use monst_plugin_host::{
+        Capability, PluginAdapter, PluginId, PluginPolicy, PluginStatus, ProjectId,
+    };
+
+    let temp = tempfile::tempdir()?;
+    let config = setup_config(temp.path())?;
+    let runtime = SessionRuntime::from_harness(config, Arc::new(ScriptedHarness)).await?;
+
+    let local_proj: ProjectId = "local".parse()?;
+    let other_proj: ProjectId = "other".parse()?;
+
+    let local_events = Arc::new(Mutex::new(Vec::new()));
+    let other_events = Arc::new(Mutex::new(Vec::new()));
+
+    let mut local_policy = PluginPolicy::default();
+    local_policy.projects.insert(local_proj.clone());
+    local_policy.capabilities.insert(Capability::SessionEvents);
+
+    let mut other_policy = PluginPolicy::default();
+    other_policy.projects.insert(other_proj.clone());
+    other_policy.capabilities.insert(Capability::SessionEvents);
+
+    let local_id: PluginId = "local-watcher".parse()?;
+    let other_id: PluginId = "other-watcher".parse()?;
+    let failing_id: PluginId = "failing-watcher".parse()?;
+
+    runtime
+        .plugins()
+        .register(
+            local_id.clone(),
+            PluginAdapter::Builtin(Box::new(RecordingPlugin {
+                project: local_proj.clone(),
+                fail_on_event: false,
+                events: Arc::clone(&local_events),
+            })),
+            local_policy.clone(),
+        )
+        .await?;
+    runtime
+        .plugins()
+        .register(
+            other_id.clone(),
+            PluginAdapter::Builtin(Box::new(RecordingPlugin {
+                project: other_proj,
+                fail_on_event: false,
+                events: Arc::clone(&other_events),
+            })),
+            other_policy,
+        )
+        .await?;
+    runtime
+        .plugins()
+        .register(
+            failing_id.clone(),
+            PluginAdapter::Builtin(Box::new(RecordingPlugin {
+                project: local_proj,
+                fail_on_event: true,
+                events: Arc::new(Mutex::new(Vec::new())),
+            })),
+            local_policy,
+        )
+        .await?;
+
+    let project: ProjectKey = "local".parse()?;
+    let access = SessionAccess::operate(project);
+    let receipt = runtime
+        .command(
+            &access,
+            CommandRequest {
+                request_id: "plug-1".parse()?,
+                command: SessionCommand::Start {
+                    task: "events-task".parse()?,
+                },
+            },
+        )
+        .await?;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let count = local_events.lock().map_or(0, |g| g.len());
+        let failed = matches!(
+            runtime.plugins().status(&failing_id),
+            Some(PluginStatus::Failed(_))
+        );
+        if count >= 2 && failed {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "plugin events not observed"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
+    let captured = local_events.lock().map_or_default(|g| g.clone());
+    assert!(captured.iter().all(|ev| ev.project.as_str() == "local"));
+    assert!(captured.iter().any(|ev| {
+        ev.subject["run"].as_str() == Some(receipt.run.as_str())
+            && ev.subject["task"].as_str() == Some("events-task")
+            && ev.subject["spec_id"].as_str() == Some("01M8HJAB277M02RCZ7CGRZQSXE")
+    }));
+    assert_eq!(other_events.lock().map_or(0, |g| g.len()), 0);
+
+    // Daemon session runtime stays available despite failing plugin.
+    let snap = runtime.snapshot(&access).await?;
+    assert_eq!(snap.runs.len(), 1);
 
     runtime.shutdown().await;
     Ok(())

@@ -372,6 +372,7 @@ async fn approval_validates_immutable_git_revision_and_ignores_dirty_checkout() 
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn scheduler_serializes_dependencies_and_traced_file_overlaps_distinctly() -> TestResult {
     let temp = tempfile::tempdir()?;
     let (repo, rev) = seed_repo(temp.path())?;

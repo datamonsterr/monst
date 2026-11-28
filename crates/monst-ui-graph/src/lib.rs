@@ -11,10 +11,10 @@ use monst_proto::{
 };
 use serde::{Deserialize, Serialize};
 
-const NODE_WIDTH: u32 = 280;
-const NODE_HEIGHT: u32 = 164;
+const NODE_WIDTH: u32 = 316;
+const NODE_HEIGHT: u32 = 206;
 const COL_GAP: u32 = 76;
-const ROW_GAP: u32 = 28;
+const ROW_GAP: u32 = 34;
 const PAD_X: u32 = 24;
 const PAD_Y: u32 = 24;
 

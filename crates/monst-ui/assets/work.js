@@ -71,10 +71,12 @@
     }
 
     function formatState(state, blocker) {
+        const pretty = String(state || "").replaceAll("_", " ");
+        const capped = pretty ? pretty.charAt(0).toUpperCase() + pretty.slice(1) : "";
         if (state === "queued" && blocker && blocker.type) {
-            return `${state} (${blocker.type.replaceAll("_", " ")})`;
+            return `${capped} (${blocker.type.replaceAll("_", " ")})`;
         }
-        return String(state || "").replaceAll("_", " ");
+        return capped;
     }
 
     function connect() {
