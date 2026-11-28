@@ -32,10 +32,12 @@ pub fn script() -> &'static str {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum WorkView {
+    /// Conversation-first session activity stream and contextual command composer.
+    #[default]
+    Session,
     /// Accessible linear task and run list.
     List,
     /// Layered dependency and conflict graph.
-    #[default]
     Graph,
 }
 
@@ -177,19 +179,27 @@ fn WorkWorkspace(data: Rc<WorkPageData>) -> Element {
             .tasks
             .iter()
             .find(|task| task.task.as_str() == task_key),
-        WorkScreen::Live { .. } => selected_run.and_then(|run| {
-            data.snapshot
-                .tasks
-                .iter()
-                .find(|task| task.task == run.task)
-        }),
+        WorkScreen::Live { .. } => selected_run
+            .and_then(|run| {
+                data.snapshot
+                    .tasks
+                    .iter()
+                    .find(|task| task.task == run.task)
+            })
+            .or_else(|| data.snapshot.tasks.first()),
+        _ => None,
+    };
+
+    let rail_view = match &data.screen {
+        WorkScreen::Live { view, .. } => Some(*view),
         _ => None,
     };
 
     let inspector = match &data.screen {
-        WorkScreen::Live { .. } => Some(rsx! {
+        WorkScreen::Live { view, .. } => Some(rsx! {
             views::LiveInspector {
                 data: data.clone(),
+                view: *view,
                 selected_run: selected_run.cloned(),
                 selected_task: selected_task.cloned(),
             }
@@ -199,18 +209,27 @@ fn WorkWorkspace(data: Rc<WorkPageData>) -> Element {
 
     let ws_path = format!("/api/projects/{project_id}/sessions/events");
     let seq = data.snapshot.sequence;
+    let active_run_id = selected_run.map_or_default(|r| r.run.to_string());
 
     rsx! {
         PageShell {
             project: Some(shell_project),
-            rail: rsx! { views::WorkRail { data: data.clone(), active_run: selected_run.map(|r| r.run.to_string()) } },
+            rail: rsx! {
+                views::WorkRail {
+                    data: data.clone(),
+                    active_run: selected_run.map(|r| r.run.to_string()),
+                    active_task: selected_task.map(|t| t.task.to_string()),
+                    live_view: rail_view,
+                }
+            },
             inspector,
-            inspector_label: Some("Run inspector".to_owned()),
+            inspector_label: Some("Run context & controls".to_owned()),
             div {
                 "data-work-root": "true",
                 "data-project": "{project_id}",
                 "data-ws-path": "{ws_path}",
                 "data-sequence": "{seq}",
+                "data-active-run": "{active_run_id}",
                 match &data.screen {
                     WorkScreen::Live { view, focus_task, inspect_run } => {
                         let graph = WorkGraph::from_snapshot(&data.snapshot);
@@ -219,6 +238,8 @@ fn WorkWorkspace(data: Rc<WorkPageData>) -> Element {
                                 data: data.clone(),
                                 view: *view,
                                 graph,
+                                selected_run: selected_run.cloned(),
+                                selected_task: selected_task.cloned(),
                                 focus_task: focus_task.clone(),
                                 inspect_run: inspect_run.clone(),
                             }

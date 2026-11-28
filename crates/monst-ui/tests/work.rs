@@ -2,8 +2,9 @@ use std::{error::Error, path::PathBuf};
 
 use monst_proto::{
     sessions::{
-        AccountView, Blocker, Checkpoint, Claim, CommitId, Route, SessionDecision, SessionEvent,
-        SessionEventKind, SessionRun, SessionSnapshot, SessionState, TaskSummary, Usage,
+        AccountView, Blocker, Checkpoint, Claim, CommitId, Route, RunKey, SessionDecision,
+        SessionEvent, SessionEventKind, SessionRun, SessionSnapshot, SessionState, TaskKey,
+        TaskSummary, Usage,
     },
     spec::SpecId,
 };
@@ -17,8 +18,21 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
     let rev: CommitId = "0123456789abcdef0123456789abcdef01234567".parse()?;
     let spec_id: SpecId = "01M8HJAB27W7EJZSHEGWP4F2KH".parse()?;
     let crit_id: SpecId = "01M8HJAB27510ES03M2BDWW4KC".parse()?;
-    let run_key = "01M8HJAB27RUN0000000000001".parse()?;
-    let task_key = "session-control".parse()?;
+    let run_key: RunKey = "01M8HJAB27RUN0000000000001".parse()?;
+    let task_key: TaskKey = "session-control".parse()?;
+
+    let sample_event = SessionEvent {
+        project: "local".parse()?,
+        run: run_key.clone(),
+        task: task_key.clone(),
+        spec_id: spec_id.clone(),
+        sequence: 4,
+        timestamp_ms: 1_700_000_000_123,
+        provenance: monst_proto::sessions::Provenance::Scheduler,
+        kind: SessionEventKind::Output {
+            text: "Saved durable snapshot".to_owned(),
+        },
+    };
 
     let run = SessionRun {
         run: run_key,
@@ -45,7 +59,7 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
             sequence: 3,
         }],
         verified_criteria: None,
-        events: vec![],
+        events: vec![sample_event.clone()],
         worktree_commit: Some(rev.clone()),
     };
 
@@ -132,6 +146,57 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
         assert!(graph_html.contains(expected), "missing {expected}");
     }
 
+    let session_html = render(WorkPageData {
+        project_id: "local".to_owned(),
+        project_name: "Monst".to_owned(),
+        online: true,
+        snapshot: snapshot.clone(),
+        screen: WorkScreen::Live {
+            view: WorkView::default(),
+            focus_task: None,
+            inspect_run: Some(run.run.to_string()),
+        },
+    });
+    for expected in [
+        "data-sidebar-toggle=\"true\"",
+        "feature-nav-link",
+        "work-workbench",
+        "data-conversation-scroll=\"true\"",
+        "data-work-composer=\"true\"",
+        "Approved commands only",
+        "/cancel",
+        "Saved durable snapshot",
+        "data-inspector-toggle=\"true\"",
+        "data-inspector-disclosure=\"true\"",
+        "Run context",
+    ] {
+        assert!(session_html.contains(expected), "missing {expected}");
+    }
+
+    let offline_html = render(WorkPageData {
+        project_id: "local".to_owned(),
+        project_name: "Monst".to_owned(),
+        online: false,
+        snapshot: snapshot.clone(),
+        screen: WorkScreen::Live {
+            view: WorkView::Session,
+            focus_task: None,
+            inspect_run: Some(run.run.to_string()),
+        },
+    });
+    for expected in [
+        "app-shell",
+        "project-rail",
+        "Daemon unavailable — frozen at last confirmed state",
+        "Daemon offline — commands paused",
+        "disabled",
+    ] {
+        assert!(
+            offline_html.contains(expected),
+            "missing offline {expected}"
+        );
+    }
+
     let detail_html = render(WorkPageData {
         project_id: "local".to_owned(),
         project_name: "Monst".to_owned(),
@@ -139,18 +204,7 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
         snapshot,
         screen: WorkScreen::RunDetail {
             run: Box::new(run.clone()),
-            events: vec![SessionEvent {
-                project: "local".parse()?,
-                run: run.run.clone(),
-                task: run.task,
-                spec_id,
-                sequence: 4,
-                timestamp_ms: 1_700_000_000_123,
-                provenance: monst_proto::sessions::Provenance::Scheduler,
-                kind: SessionEventKind::Output {
-                    text: "Saved durable snapshot".to_owned(),
-                },
-            }],
+            events: vec![sample_event],
             decisions: vec![DecisionEntry {
                 sequence: 3,
                 timestamp_ms: 1_700_000_000_100,

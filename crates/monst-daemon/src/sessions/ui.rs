@@ -96,7 +96,8 @@ async fn work_page(
     let snapshot = runtime.snapshot(&access).await?;
     let view = match query.view.as_deref() {
         Some("list") => WorkView::List,
-        _ => WorkView::Graph,
+        Some("graph") => WorkView::Graph,
+        _ => WorkView::Session,
     };
     Ok(Html(render(WorkPageData {
         project_id: project.to_string(),
@@ -209,6 +210,8 @@ struct CommandForm {
     action: String,
     target: String,
     request_id: RequestKey,
+    #[serde(default)]
+    return_to: Option<String>,
 }
 
 async fn submit_command(
@@ -258,10 +261,21 @@ async fn submit_command(
         .await
     {
         Ok(receipt) => {
-            let destination = if form.action == "start" {
-                format!("/projects/{project}/work?inspect={}", receipt.run)
-            } else {
-                format!("/projects/{project}/runs/{}", receipt.run)
+            let destination = match form.return_to.as_deref() {
+                Some("work") => format!("/projects/{project}/work?inspect={}", receipt.run),
+                Some("work-list") => {
+                    format!("/projects/{project}/work?view=list&inspect={}", receipt.run)
+                }
+                Some("work-graph") => {
+                    format!(
+                        "/projects/{project}/work?view=graph&inspect={}",
+                        receipt.run
+                    )
+                }
+                _ if form.action == "start" => {
+                    format!("/projects/{project}/work?inspect={}", receipt.run)
+                }
+                _ => format!("/projects/{project}/runs/{}", receipt.run),
             };
             Redirect::to(&destination).into_response()
         }
