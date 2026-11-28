@@ -28,6 +28,28 @@ let interrupt = scenario === "interrupt";
 let projectReads = 0;
 const receipts = new Map();
 let devices = [{id:"sample-desktop", label:"This sample client", role:"admin", status:"active", last_seen:sample.confirmed_at}, viewer];
+const historyNotes = new Map([
+  ["run-checkout", [
+    "Session started on sample-daemon with worktree isolation.",
+    "Checkpoint recorded: Network retry recorded after transient transport drop.",
+    "Health probe passed; awaiting final evidence rollup.",
+  ]],
+  ["run-release", [
+    "Session started on sample-daemon for release notes preparation.",
+    "Checkpoint recorded: Draft saved for M8 release verification.",
+    "Paused by operator pending review sign-off.",
+  ]],
+  ["run-evidence", [
+    "Queued behind Confirm checkout recovery (run-checkout).",
+  ]],
+  ["review-restart", [
+    "Submitted for human review from restart recovery verification.",
+    "Observed outcome: pending intent reconciled with original request ID on reconnect.",
+  ]],
+  ["E8.TS3.T1", [
+    "Approved task E8.TS3.T1 ready for remote session dispatch.",
+  ]],
+]);
 
 const ok = data => ({status:"ok", data});
 const error = (code, message) => ({status:"error", code, message});
@@ -70,13 +92,31 @@ function fixture(name, args) {
     case "snapshot": cached = structuredClone(workspace); return ok(cached);
     case "detail": {
       const item = [...workspace.sessions, ...workspace.reviews, ...workspace.tasks].find(item => item.id === request.target.id);
-      return item ? ok({target:request.target, title:item.label, status:item.status, lines:[item.checkpoint ?? "Sample project evidence is ready for inspection."]}) : error("not_found", "This sample item is unavailable.");
+      if (!item) return error("not_found", "This sample item is unavailable.");
+      const lines = historyNotes.get(item.id) ?? [item.checkpoint ?? "Sample project evidence is ready for inspection."];
+      return ok({target:request.target, title:item.label, status:item.status, lines:[...lines]});
     }
     case "intent": {
       const receipt = {request_id:request.request_id, state:"applied", message:"The sample runtime confirmed the action."};
-      const item = workspace.sessions.find(item => item.id === request.target?.id);
-      if (item && request.action === "pause") item.status = "paused";
-      if (item && request.action === "resume") item.status = "running";
+      const session = workspace.sessions.find(item => item.id === request.target?.id);
+      const review = workspace.reviews.find(item => item.id === request.target?.id);
+      if (session && request.action === "pause") {
+        session.status = "paused";
+        historyNotes.set(session.id, [...(historyNotes.get(session.id) ?? []), "Operator paused the session."]);
+      }
+      if (session && request.action === "resume") {
+        session.status = "running";
+        historyNotes.set(session.id, [...(historyNotes.get(session.id) ?? []), "Operator resumed the session."]);
+      }
+      if (review && request.action === "approve") {
+        review.status = "Approved";
+        historyNotes.set(review.id, [...(historyNotes.get(review.id) ?? []), "Operator approved the review."]);
+      }
+      if (review && request.action === "request_changes") {
+        review.status = "Changes requested";
+        const note = request.reason ? `Changes requested: ${request.reason}` : "Changes requested.";
+        historyNotes.set(review.id, [...(historyNotes.get(review.id) ?? []), note]);
+      }
       receipts.set(request.request_id, receipt);
       pending = null;
       if (interrupt) {
@@ -153,4 +193,28 @@ export function onRemoteLink(callback) {
 
 export function displayTime(seconds) {
   return new Date(seconds * 1000).toLocaleString(undefined, {dateStyle:"medium",timeStyle:"short"});
+}
+
+export function isWideViewport() {
+  return globalThis.matchMedia?.("(min-width: 1200px)")?.matches ?? true;
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Tab") return;
+    const sheet = document.querySelector("#workspace-sidebar.is-sheet-open");
+    if (!sheet) return;
+    const selector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+    const focusables = [...sheet.querySelectorAll(selector)].filter(el => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 }

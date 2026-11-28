@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use dioxus::{dioxus_core::spawn_forever, prelude::*};
 use serde_json::{Value, json};
 use wasm_bindgen::{JsValue, closure::Closure, prelude::wasm_bindgen};
@@ -18,6 +20,8 @@ extern "C" {
     fn on_remote_link(callback: &Closure<dyn FnMut()>);
     #[wasm_bindgen(js_name = displayTime)]
     fn display_time(seconds: f64) -> String;
+    #[wasm_bindgen(js_name = isWideViewport)]
+    fn is_wide_viewport() -> bool;
 }
 
 #[derive(Default)]
@@ -42,8 +46,10 @@ struct Model {
     filter: String,
     graph: bool,
     views: bool,
+    sidebar_collapsed: bool,
     project_collapsed: bool,
     detail_return: Option<(f64, String)>,
+    review_drafts: BTreeMap<(String, String), String>,
     confirmation: Value,
     pending: Value,
     can_retry: bool,
@@ -77,62 +83,80 @@ fn App() -> Element {
         listener.forget();
         approve_link(model).await;
     });
+
     let data = model.read();
     let paired = !data.daemon.is_empty();
+    let show_sidebar = paired && !data.locked;
+    let show_detail = show_sidebar && !data.detail.is_null() && data.page != Page::Devices;
     let title = match data.page {
         Page::Work => "Live work",
         Page::Review => "Needs review",
         Page::Devices => "Devices",
     };
     let confirmed = data.snapshot["confirmed_at"].as_f64().map(display_time);
-    let connection = if data.loading {
-        "Connecting"
-    } else if data.online {
-        "Connected"
-    } else if data.runtime_offline {
-        "Session service unavailable"
-    } else if paired {
-        "Disconnected"
-    } else {
-        "Pairing required"
-    };
+    let connection = connection_label(&data, paired);
+
+    let mut shell_classes = String::from("app-shell");
+    if paired {
+        shell_classes.push_str(" paired");
+    }
+    if show_sidebar && data.sidebar_collapsed {
+        shell_classes.push_str(" sidebar-collapsed");
+    }
+    if show_detail {
+        shell_classes.push_str(" has-detail");
+    }
+
     rsx! {
         a { class: "skip", href: "#main-content", "Skip to content" }
-        div { class: if paired { "app-shell paired" } else { "app-shell" },
-            header { class: "app-topbar",
-                span { class: "brand", "Monst" }
-                if paired && data.page == Page::Review {
-                    ProjectPicker { model }
+        div { class: "{shell_classes}",
+            header { class: "app-topbar", inert: data.views.then_some(""),
+                div { class: "topbar-left",
+                    if show_sidebar {
+                        button {
+                            id: "sidebar-sheet-toggle",
+                            class: "sheet-toggle",
+                            r#type: "button",
+                            aria_label: "Open navigation",
+                            aria_expanded: "{data.views}",
+                            aria_controls: "workspace-sidebar",
+                            onclick: move |_| open_sheet(model),
+                            IconMenu {}
+                            span { class: "sheet-toggle-label", "Menu" }
+                        }
+                    }
+                    span { class: "brand",
+                        MonstMark {}
+                        span { "Monst" }
+                    }
+                    if show_sidebar {
+                        div { class: "topbar-project",
+                            ProjectPicker { model, id_suffix: "topbar" }
+                        }
+                    }
                 }
-                span { class: if data.online { "connection is-live" } else { "connection" }, role: "status", "{connection}" }
-                if paired {
-                    RefreshButton { model }
-                }
-            }
-            if paired && !data.locked {
-                nav { class: "project-rail", aria_label: "Workspace destinations",
-                    NavItem { model, page: Page::Work, label: "Live work" }
-                    NavItem { model, page: Page::Review, label: "Needs review" }
-                    NavItem { model, page: Page::Devices, label: "Devices" }
-                }
-                nav { class: "mobile-nav", aria_label: "Handset destinations",
-                    NavItem { model, page: Page::Work, label: "Live work" }
-                    NavItem { model, page: Page::Review, label: "Needs review" }
-                    NavItem { model, page: Page::Devices, label: "Devices" }
-                    button { class: if data.views { "nav-item selected" } else { "nav-item" },
-                        aria_expanded: "{data.views}", aria_controls: "handset-menu",
-                        onclick: move |_| { let open = !model.read().views; model.write().views = open; }, "Menu" }
-                }
-                if data.views {
-                    aside { id: "handset-menu", class: "handset-menu", aria_label: "Workspace menu",
-                        ProjectPicker { model }
-                        span { class: if data.online { "connection is-live" } else { "connection" }, role: "status", "{connection}" }
+                div { class: "topbar-right",
+                    span {
+                        class: if data.online { "connection is-live" } else { "connection" },
+                        role: "status",
+                        "{connection}"
+                    }
+                    if show_sidebar {
                         RefreshButton { model }
-                        button { onclick: move |_| model.write().views = false, "Close menu" }
                     }
                 }
             }
-            main { id: "main-content", class: "workspace-main",
+            if show_sidebar {
+                if data.views {
+                    div {
+                        class: "sheet-backdrop",
+                        aria_hidden: "true",
+                        onclick: move |_| close_sheet(model),
+                    }
+                }
+                FeatureSidebar { model, connection: connection.to_owned() }
+            }
+            main { id: "main-content", class: "workspace-main", inert: data.views.then_some(""),
                 if !data.message.is_empty() {
                     div { class: "notice", role: "status", "{data.message}" }
                 }
@@ -148,37 +172,238 @@ fn App() -> Element {
                     }
                 } else if !paired {
                     PairDevice { model }
-                } else {
-                    h1 { class: "sr-only", "{title}" }
-                    if !data.online && !data.loading {
-                        p { class: "handset-offline", role: "status", "{connection}" }
+                } else if show_detail {
+                    div { class: "activity-column detail-column",
+                        if !data.online && !data.loading {
+                            p { class: "offline-banner", role: "status", "{connection} — cached view is read-only until reconnected." }
+                        }
+                        Detail { model, confirmed: confirmed.clone() }
                     }
-                    if !data.pending.is_null() {
-                        section { class: "pending",
-                            strong { "Checking outcome" }
-                            p { "Monst will reconcile the original request with the daemon." }
-                            if data.can_retry && data.online {
-                                button { onclick: move |_| { let request = model.read().pending.clone(); spawn_forever(submit(model, request)); }, "Resend original request" }
+                } else {
+                    div {
+                        class: if data.graph && data.page == Page::Work {
+                            "activity-column is-wide"
+                        } else {
+                            "activity-column"
+                        },
+                        header { class: "workspace-header",
+                            div { class: "workspace-title-group",
+                                h1 { "{title}" }
+                                if let Some(project_label) = non_empty_str(&data.snapshot, "project_label") {
+                                    span { class: "workspace-scope", "{project_label}" }
+                                }
+                            }
+                            if data.page != Page::Devices {
+                                if let Some(confirmed) = &confirmed {
+                                    p { class: "confirmed", "Last confirmed {confirmed}" }
+                                }
                             }
                         }
-                    }
-                    match data.page {
-                        Page::Devices => rsx! { Devices { model } },
-                        Page::Review => rsx! { Work { model } },
-                        Page::Work => rsx! { ProjectGroups { model } },
-                    }
-                    if data.page != Page::Devices {
-                        if let Some(confirmed) = &confirmed {
-                            p { class: "confirmed", "Last confirmed {confirmed}" }
+                        if !data.online && !data.loading && data.message.is_empty() {
+                            p { class: "offline-banner", role: "status", "{connection} — cached view is read-only until reconnected." }
+                        }
+                        if !data.pending.is_null() {
+                            PendingBanner { model }
+                        }
+                        match data.page {
+                            Page::Devices => rsx! { Devices { model } },
+                            Page::Review => rsx! { Work { model } },
+                            Page::Work => rsx! { ProjectGroups { model } },
                         }
                     }
                 }
             }
-            if !data.detail.is_null() && data.page != Page::Devices {
-                Detail { model }
+            if show_detail {
+                DetailInspector { model, confirmed: confirmed.clone(), connection: connection.to_owned() }
             }
             if !data.confirmation.is_null() {
                 Confirm { model }
+            }
+        }
+    }
+}
+
+fn connection_label(data: &Model, paired: bool) -> &'static str {
+    if data.loading {
+        "Connecting"
+    } else if data.online {
+        "Connected"
+    } else if data.runtime_offline {
+        "Session service unavailable"
+    } else if paired {
+        "Disconnected"
+    } else {
+        "Pairing required"
+    }
+}
+
+fn open_sheet(mut model: Signal<Model>) {
+    model.write().views = true;
+    restore_scroll(remember_scroll(), "sidebar-sheet-close");
+}
+
+fn close_sheet(mut model: Signal<Model>) {
+    model.write().views = false;
+    restore_scroll(remember_scroll(), "sidebar-sheet-toggle");
+}
+
+#[component]
+fn FeatureSidebar(mut model: Signal<Model>, connection: String) -> Element {
+    let data = model.read();
+    let collapsed = data.sidebar_collapsed;
+    let sheet_open = data.views;
+    let session_count = rows(&data.snapshot["sessions"]).len();
+    let review_count = rows(&data.snapshot["reviews"]).len();
+    let active_sessions = rows(&data.snapshot["sessions"]).to_vec();
+    let active_detail_id = data.detail["target"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+
+    let mut classes = String::from("feature-sidebar");
+    if collapsed {
+        classes.push_str(" is-collapsed");
+    }
+    if sheet_open {
+        classes.push_str(" is-sheet-open");
+    }
+
+    rsx! {
+        aside {
+            id: "workspace-sidebar",
+            class: "{classes}",
+            role: if sheet_open { "dialog" } else { "complementary" },
+            aria_modal: sheet_open.then_some("true"),
+            aria_label: "Workspace navigation",
+            onkeydown: move |event| {
+                if event.key() == Key::Escape && model.read().views {
+                    close_sheet(model);
+                }
+            },
+            div { class: "sidebar-head",
+                div { class: "sidebar-sheet-brand",
+                    MonstMark {}
+                    span { "Monst" }
+                }
+                button {
+                    id: "sidebar-collapse-btn",
+                    class: "sidebar-collapse-btn",
+                    r#type: "button",
+                    aria_expanded: "{!collapsed}",
+                    aria_controls: "workspace-sidebar",
+                    aria_label: if collapsed { "Expand sidebar" } else { "Collapse sidebar" },
+                    title: if collapsed { "Expand sidebar" } else { "Collapse sidebar" },
+                    onclick: move |_| {
+                        let next = !model.read().sidebar_collapsed;
+                        model.write().sidebar_collapsed = next;
+                    },
+                    IconSidebarToggle { collapsed }
+                    span { class: "sidebar-label", "Sidebar" }
+                }
+                button {
+                    id: "sidebar-sheet-close",
+                    class: "sidebar-sheet-close",
+                    r#type: "button",
+                    aria_label: "Close navigation",
+                    onclick: move |_| close_sheet(model),
+                    "Close"
+                }
+            }
+            div { class: "sidebar-sheet-status",
+                span {
+                    class: if data.online { "connection is-live" } else { "connection" },
+                    role: "status",
+                    "{connection}"
+                }
+                RefreshButton { model }
+            }
+            if sheet_open {
+                div { class: "sidebar-section sidebar-project",
+                    span { class: "sidebar-heading", "Project" }
+                    ProjectPicker { model, id_suffix: "sidebar" }
+                }
+            }
+            nav { class: "sidebar-nav", aria_label: "Workspace destinations",
+                NavItem {
+                    model,
+                    page: Page::Work,
+                    label: "Live work",
+                    count: Some(session_count),
+                    collapsed: collapsed && !sheet_open,
+                }
+                NavItem {
+                    model,
+                    page: Page::Review,
+                    label: "Needs review",
+                    count: Some(review_count),
+                    collapsed: collapsed && !sheet_open,
+                }
+                NavItem {
+                    model,
+                    page: Page::Devices,
+                    label: "Devices",
+                    count: None,
+                    collapsed: collapsed && !sheet_open,
+                }
+            }
+            if (!collapsed || sheet_open) && !active_sessions.is_empty() {
+                div { class: "sidebar-section sidebar-sessions",
+                    span { class: "sidebar-heading", "Sessions" }
+                    ul { class: "sidebar-session-list",
+                        for item in active_sessions {
+                            {
+                                let item_id = text(&item, "id").to_owned();
+                                let item_label = text(&item, "label").to_owned();
+                                let item_status = text(&item, "status").to_owned();
+                                let is_current = active_detail_id == item_id;
+                                let dot_class = status_dot_class(&item_status);
+                                let opening = item.clone();
+                                rsx! {
+                                    li { key: "{item_id}",
+                                        button {
+                                            class: if is_current { "sidebar-session-btn is-current" } else { "sidebar-session-btn" },
+                                            r#type: "button",
+                                            aria_current: if is_current { "true" } else { "false" },
+                                            onclick: move |_| {
+                                                let mut state = model.write();
+                                                state.page = Page::Work;
+                                                state.views = false;
+                                                drop(state);
+                                                open(model, "session", &opening);
+                                            },
+                                            span { class: "{dot_class}", aria_hidden: "true" }
+                                            span { class: "sidebar-session-text",
+                                                span { class: "sidebar-session-title", "{item_label}" }
+                                                span { class: "sidebar-session-meta", "{item_status}" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn PendingBanner(model: Signal<Model>) -> Element {
+    let data = model.read();
+    rsx! {
+        section { class: "pending",
+            strong { "Checking outcome" }
+            p { "Monst will reconcile the original request with the daemon." }
+            if data.can_retry && data.online {
+                button {
+                    r#type: "button",
+                    onclick: move |_| {
+                        let request = model.read().pending.clone();
+                        spawn_forever(submit(model, request));
+                    },
+                    "Resend original request"
+                }
             }
         }
     }
@@ -188,19 +413,27 @@ fn App() -> Element {
 fn RefreshButton(model: Signal<Model>) -> Element {
     let data = model.read();
     rsx! {
-        button { class: "refresh-button", disabled: data.loading, onclick: move |_| { spawn_forever(reconnect(model)); },
+        button {
+            class: "refresh-button",
+            r#type: "button",
+            disabled: data.loading,
+            onclick: move |_| { spawn_forever(reconnect(model)); },
             if data.online { "Refresh" } else { "Reconnect" }
         }
     }
 }
 
 #[component]
-fn ProjectPicker(model: Signal<Model>) -> Element {
+fn ProjectPicker(model: Signal<Model>, id_suffix: &'static str) -> Element {
     let data = model.read();
+    let select_id = format!("project-select-{id_suffix}");
     rsx! {
-        label { class: "project-select",
+        label { class: "project-select", r#for: "{select_id}",
             span { class: "sr-only", "Project" }
-            select { value: "{data.selected}", onchange: move |event| choose_project(model, event.value()),
+            select {
+                id: "{select_id}",
+                value: "{data.selected}",
+                onchange: move |event| choose_project(model, event.value()),
                 for project in rows(&data.projects) {
                     option { value: "{text(project, \"id\")}", "{text(project, \"label\")}" }
                 }
@@ -232,17 +465,21 @@ fn ProjectGroups(mut model: Signal<Model>) -> Element {
                     rsx! {
                         section { class: if open { "project-group expanded" } else { "project-group" }, key: "{key}",
                             h2 { class: "project-heading",
-                                button { class: "project-toggle", aria_expanded: "{open}", onclick: move |_| {
-                                    if open {
-                                        let mut data = model.write();
-                                        data.project_collapsed = true;
-                                        data.detail = Value::Null;
-                                    } else {
-                                        choose_project(model, key.clone());
-                                    }
-                                },
+                                button {
+                                    class: "project-toggle",
+                                    r#type: "button",
+                                    aria_expanded: "{open}",
+                                    onclick: move |_| {
+                                        if open {
+                                            let mut data = model.write();
+                                            data.project_collapsed = true;
+                                            data.detail = Value::Null;
+                                        } else {
+                                            choose_project(model, key.clone());
+                                        }
+                                    },
                                     span { class: "project-chevron", aria_hidden: "true", if open { "▾" } else { "▸" } }
-                                    "{label}"
+                                    span { "{label}" }
                                 }
                             }
                             if open {
@@ -270,20 +507,44 @@ fn choose_project(mut model: Signal<Model>, project: String) {
 }
 
 #[component]
-fn NavItem(mut model: Signal<Model>, page: Page, label: &'static str) -> Element {
+fn NavItem(
+    mut model: Signal<Model>,
+    page: Page,
+    label: &'static str,
+    count: Option<usize>,
+    collapsed: bool,
+) -> Element {
     let selected = model.read().page == page;
     rsx! {
-        button { class: if selected { "nav-item selected" } else { "nav-item" },
+        button {
+            class: if selected { "nav-item selected" } else { "nav-item" },
+            r#type: "button",
             aria_current: if selected { "page" } else { "false" },
+            aria_label: "{label}",
+            title: if collapsed { "{label}" } else { "" },
             onclick: move |_| {
                 let mut data = model.write();
                 data.page = page;
                 data.views = false;
                 data.detail = Value::Null;
                 drop(data);
-                if page == Page::Devices { spawn(load_devices(model)); }
+                if page == Page::Devices {
+                    spawn(load_devices(model));
+                }
             },
-            "{label}"
+            span { class: "nav-icon", aria_hidden: "true",
+                match page {
+                    Page::Work => rsx! { IconWork {} },
+                    Page::Review => rsx! { IconReview {} },
+                    Page::Devices => rsx! { IconDevices {} },
+                }
+            }
+            span { class: "sidebar-label", "{label}" }
+            if let Some(count) = count {
+                if count > 0 {
+                    span { class: "nav-badge", aria_hidden: "true", "{count}" }
+                }
+            }
         }
     }
 }
@@ -304,10 +565,10 @@ fn PairDevice(model: Signal<Model>) -> Element {
             if is_preview {
                 div { class: "preview-note",
                     p { "Sample workspace" }
-                    button { onclick: move |_| {
+                    button { r#type: "button", onclick: move |_| {
                         spawn_forever(pair(model, "monst-preview-sample".into(), "Sample device".into(), "sample-daemon".into()));
                     }, "Open sample project" }
-                    button { onclick: move |_| {
+                    button { r#type: "button", onclick: move |_| {
                         let value = "monst-preview-expired".to_owned();
                         code.set(value.clone());
                         spawn(async move { inspect(model, inspected, value).await; });
@@ -329,7 +590,7 @@ fn PairDevice(model: Signal<Model>) -> Element {
                         }
                     });
                 } }
-                button { onclick: move |_| { let value = code.read().trim().to_owned(); spawn(inspect(model, inspected, value)); },
+                button { r#type: "button", onclick: move |_| { let value = code.read().trim().to_owned(); spawn(inspect(model, inspected, value)); },
                     disabled: code.read().trim().is_empty(), "Check invitation" }
             }
             if !inspected.read().is_null() {
@@ -340,7 +601,7 @@ fn PairDevice(model: Signal<Model>) -> Element {
                     } else {
                         p { "Compare this identity with the trusted device." }
                         code { "{text(&inspected.read(), \"daemon_id\")}" }
-                        button { class: "primary", disabled: label.read().trim().is_empty(), onclick: move |_| {
+                        button { class: "primary", r#type: "button", disabled: label.read().trim().is_empty(), onclick: move |_| {
                             let expected = text(&inspected.read(), "daemon_id").to_owned();
                             let name = label.read().trim().to_owned();
                             spawn_forever(pair(model, code.read().trim().to_owned(), name, expected));
@@ -365,15 +626,20 @@ fn Work(mut model: Signal<Model>) -> Element {
     let visible = rows(items)
         .iter()
         .filter(|item| {
-            format!("{} {}", text(item, "label"), text(item, "status"))
-                .to_lowercase()
-                .contains(&filter)
+            format!(
+                "{} {} {}",
+                text(item, "label"),
+                text(item, "status"),
+                text(item, "id")
+            )
+            .to_lowercase()
+            .contains(&filter)
         })
         .cloned()
         .collect::<Vec<_>>();
     let can_act = data.online && data.role != "viewer" && data.pending.is_null();
     let graph = data.graph && !review;
-    let graph_height = visible.len().div_ceil(2).max(2) * 58;
+    let graph_height = visible.len().div_ceil(2).max(2) * 68;
     let connections = rows(&data.snapshot["edges"])
         .iter()
         .filter_map(|edge| {
@@ -385,13 +651,18 @@ fn Work(mut model: Signal<Model>) -> Element {
     rsx! {
         if !review {
             div { class: "work-tools",
-                div { class: "view-switcher", aria_label: "Work view",
-                    button { aria_pressed: "{!graph}", onclick: move |_| model.write().graph = false, "List" }
-                    button { aria_pressed: "{graph}", onclick: move |_| model.write().graph = true, "Graph" }
+                div { class: "view-switcher", role: "group", aria_label: "Work view",
+                    button { r#type: "button", aria_pressed: "{!graph}", onclick: move |_| model.write().graph = false, "List" }
+                    button { r#type: "button", aria_pressed: "{graph}", onclick: move |_| model.write().graph = true, "Graph" }
                 }
                 label { class: "filter",
                     span { class: "sr-only", "Filter work" }
-                    input { r#type: "search", value: "{data.filter}", placeholder: "Filter work", oninput: move |event| model.write().filter = event.value() }
+                    input {
+                        r#type: "search",
+                        value: "{data.filter}",
+                        placeholder: "Filter work",
+                        oninput: move |event| model.write().filter = event.value(),
+                    }
                 }
             }
         }
@@ -399,11 +670,28 @@ fn Work(mut model: Signal<Model>) -> Element {
             section { class: "ready",
                 h2 { "Ready to start" }
                 for item in rows(&data.snapshot["tasks"]).iter().cloned() {
-                    div { class: "ready-row", key: "{text(&item,\"id\")}",
-                        span { "{text(&item,\"label\")}" }
-                        button { disabled: !can_act, onclick: move |_| {
-                            confirm(model, "start", "task", &item, "");
-                        }, "Start session" }
+                    {
+                        let task_id = text(&item, "id").to_owned();
+                        let opening = item.clone();
+                        rsx! {
+                            div { class: "ready-row", key: "{task_id}",
+                                button {
+                                    id: "item-{task_id}",
+                                    class: "ready-link",
+                                    r#type: "button",
+                                    onclick: move |_| open(model, "task", &opening),
+                                    span { class: "ready-title", "{text(&item,\"label\")}" }
+                                    code { "{task_id}" }
+                                }
+                                button {
+                                    class: "primary",
+                                    r#type: "button",
+                                    disabled: !can_act,
+                                    onclick: move |_| confirm(model, "start", "task", &item, ""),
+                                    "Start session"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -425,19 +713,34 @@ fn Work(mut model: Signal<Model>) -> Element {
             div { class: "graph-canvas", role: "group", aria_label: "Session graph", style: "min-height: {graph_height}px",
                 svg { class: "graph-lines", view_box: "0 0 200 {graph_height}", preserve_aspect_ratio: "none", "aria-hidden": "true",
                     for (from, to, _) in &connections {
-                        line { x1: "{50 + from % 2 * 100}", y1: "{29 + from / 2 * 58}",
-                            x2: "{50 + to % 2 * 100}", y2: "{29 + to / 2 * 58}" }
+                        line {
+                            x1: "{50 + from % 2 * 100}",
+                            y1: "{34 + from / 2 * 68}",
+                            x2: "{50 + to % 2 * 100}",
+                            y2: "{34 + to / 2 * 68}",
+                        }
                     }
                 }
                 div { class: "graph-grid",
                     for item in visible.iter().cloned() {
-                        button { id: "item-{text(&item, \"id\")}", class: "graph-node",
-                            onclick: move |_| open(model, "session", &item), "{text(&item,\"label\")}" }
+                        {
+                            let node_status = text(&item, "status").to_owned();
+                            rsx! {
+                                button {
+                                    id: "item-{text(&item, \"id\")}",
+                                    class: "graph-node",
+                                    r#type: "button",
+                                    onclick: move |_| open(model, "session", &item),
+                                    span { class: "graph-node-label", "{text(&item,\"label\")}" }
+                                    span { class: "{tag_class(&node_status)}", "{node_status}" }
+                                }
+                            }
+                        }
                     }
                 }
             }
             if !connections.is_empty() {
-                h2 { "Connections" }
+                h2 { class: "connections-heading", "Connections" }
                 ul { class: "connections",
                     for (_, _, edge) in connections {
                         li { code { "{text(edge,\"from\")}" } " leads to " code { "{text(edge,\"to\")}" } }
@@ -453,17 +756,34 @@ fn Work(mut model: Signal<Model>) -> Element {
                         let opening = item.clone();
                         let action = if item_status == "paused" { "Resume" } else { "Pause" };
                         let operable = matches!(item_status.as_str(), "running" | "paused");
+                        let dot_class = status_dot_class(&item_status);
                         rsx! {
                             li { class: "work-row", key: "{identifier}",
-                                button { id: "item-{identifier}", class: "work-link", onclick: move |_| open(model, if review { "review" } else { "session" }, &opening),
-                                    strong { "{text(&item,\"label\")}" }
-                                    code { "{identifier}" }
-                                    if let Some(checkpoint) = item["checkpoint"].as_str() { span { class: "muted", "{checkpoint}" } }
+                                button {
+                                    id: "item-{identifier}",
+                                    class: "work-link",
+                                    r#type: "button",
+                                    onclick: move |_| open(model, if review { "review" } else { "session" }, &opening),
+                                    span { class: "work-link-title",
+                                        span { class: "{dot_class}", aria_hidden: "true" }
+                                        strong { "{text(&item,\"label\")}" }
+                                    }
+                                    span { class: "work-link-meta",
+                                        code { "{identifier}" }
+                                        if let Some(checkpoint) = item["checkpoint"].as_str() {
+                                            span { class: "muted", "· {checkpoint}" }
+                                        }
+                                    }
                                 }
                                 div { class: "work-operations",
-                                    span { class: "tag", "{item_status}" }
+                                    span { class: "{tag_class(&item_status)}", "{item_status}" }
                                     if !review && operable {
-                                        button { disabled: !can_act, onclick: move |_| confirm(model, &action.to_lowercase(), "session", &item, ""), "{action}" }
+                                        button {
+                                            r#type: "button",
+                                            disabled: !can_act,
+                                            onclick: move |_| confirm(model, &action.to_lowercase(), "session", &item, ""),
+                                            "{action}"
+                                        }
                                     }
                                 }
                             }
@@ -476,39 +796,346 @@ fn Work(mut model: Signal<Model>) -> Element {
 }
 
 #[component]
-fn Detail(mut model: Signal<Model>) -> Element {
+fn Detail(mut model: Signal<Model>, confirmed: Option<String>) -> Element {
     let data = model.read();
-    let mut reason = use_signal(String::new);
+    let project_id = data.selected.clone();
+    let target_kind = text(&data.detail["target"], "kind").to_owned();
+    let target_id = text(&data.detail["target"], "id").to_owned();
+    let detail_title = text(&data.detail, "title").to_owned();
+    let detail_status = text(&data.detail, "status").to_owned();
+    let project_label = text(&data.snapshot, "project_label").to_owned();
     let can_act = data.online && data.role != "viewer" && data.pending.is_null();
-    let item = json!({"id":data.detail["target"]["id"],"label":data.detail["title"]});
-    let changes = item.clone();
+    let item = json!({"id": target_id.clone(), "label": detail_title.clone()});
     let notification = json!({"projectId": data.selected, "target": data.detail["target"]});
+
+    let activity_lines: Vec<String> = rows(&data.detail["lines"])
+        .iter()
+        .filter_map(|line| line.as_str())
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+
+    let pending_matches = !data.pending.is_null()
+        && (data.pending["target"]["id"] == target_id
+            || data.pending["project_id"] == data.selected);
+
+    let draft_key = (project_id.clone(), target_id.clone());
+    let draft_initial = data
+        .review_drafts
+        .get(&draft_key)
+        .cloned()
+        .unwrap_or_default();
+    let mut reason = use_signal(|| draft_initial);
+    use_effect(use_reactive(&draft_key, move |current_key| {
+        let saved = model
+            .read()
+            .review_drafts
+            .get(&current_key)
+            .cloned()
+            .unwrap_or_default();
+        if *reason.read() != saved {
+            reason.set(saved);
+        }
+    }));
+
+    let lock_reason = if !data.online {
+        Some("Offline — reconnect to the daemon to submit authorized operations.")
+    } else if data.role == "viewer" {
+        Some("Viewer role is read-only — operator or admin permission is required.")
+    } else if !data.pending.is_null() {
+        Some("Reconciling pending request before another operation can be sent.")
+    } else {
+        None
+    };
+
+    let operable_session = matches!(detail_status.as_str(), "running" | "paused");
+    let session_action = if detail_status == "paused" {
+        "Resume"
+    } else {
+        "Pause"
+    };
+
     rsx! {
-        aside { class: "context-inspector", aria_label: "Item detail",
-            button { onclick: move |_| {
-                let context = model.read().detail_return.clone();
-                model.write().detail = Value::Null;
-                if let Some((scroll, target)) = context { restore_scroll(scroll, &target); }
-            }, "Back to list" }
-            h2 { id: "detail-heading", tabindex: "-1", "{text(&data.detail,\"title\")}" }
-            span { class: "tag", "{text(&data.detail,\"status\")}" }
-            for line in rows(&data.detail["lines"]) {
-                p { "{line.as_str().unwrap_or_default()}" }
+        section { class: "run-detail", aria_labelledby: "detail-heading",
+            div { class: "detail-topbar",
+                button {
+                    class: "back-btn",
+                    r#type: "button",
+                    onclick: move |_| {
+                        let context = model.read().detail_return.clone();
+                        model.write().detail = Value::Null;
+                        if let Some((scroll, target)) = context {
+                            restore_scroll(scroll, &target);
+                        }
+                    },
+                    "← Back to list"
+                }
+                div { class: "detail-topbar-actions",
+                    span { class: "kind-pill", "{target_kind}" }
+                    code { class: "detail-id", "{target_id}" }
+                    if data.prefs && data.online && !data.preview {
+                        button {
+                            r#type: "button",
+                            onclick: move |_| {
+                                let notification = notification.clone();
+                                spawn(async move {
+                                    if let Err(error) = call("remote_notify", notification).await {
+                                        fail(model, error);
+                                    }
+                                });
+                            },
+                            "Show system notification"
+                        }
+                    }
+                }
             }
-            if data.prefs && data.online && !data.preview {
-                button { onclick: move |_| {
-                    let notification = notification.clone();
-                    spawn(async move {
-                        if let Err(error) = call("remote_notify", notification).await { fail(model, error); }
-                    });
-                }, "Show system notification" }
+            header { class: "detail-header",
+                div { class: "detail-title-row",
+                    h1 { id: "detail-heading", tabindex: "-1", "{detail_title}" }
+                    span { class: "{tag_class(&detail_status)}", "{detail_status}" }
+                }
+                div { class: "detail-inline-meta",
+                    span { "{project_label} · " code { "{data.daemon}" } }
+                    if let Some(confirmed) = &confirmed {
+                        span { class: "muted", "Last confirmed {confirmed}" }
+                    }
+                }
             }
-            if data.detail["target"]["kind"] == "review" {
-                label { r#for: "review-reason", "Reason for changes" }
-                textarea { id: "review-reason", value: "{reason}", oninput: move |event| reason.set(event.value()) }
-                div { class: "inline",
-                    button { disabled: !can_act, onclick: move |_| confirm(model, "approve", "review", &item, ""), "Approve review" }
-                    button { disabled: !can_act || reason.read().trim().is_empty(), onclick: move |_| confirm(model, "request_changes", "review", &changes, &reason.read()), "Request changes" }
+            if !data.pending.is_null() && !pending_matches {
+                PendingBanner { model }
+            }
+            section { class: "event-history", aria_label: "Activity",
+                div { class: "event-history-head",
+                    h2 { "Activity" }
+                }
+                if activity_lines.is_empty() && !pending_matches {
+                    p { class: "empty", "No activity recorded yet." }
+                } else {
+                    ol { class: "event-stream",
+                        for line in activity_lines {
+                            li { class: "event-card",
+                                p { class: "event-body", "{line}" }
+                            }
+                        }
+                        if pending_matches {
+                            li { class: "event-card is-pending",
+                                div { class: "event-card-head",
+                                    span { class: "event-actor", "Pending intent" }
+                                    span { class: "tag is-warning", "Checking outcome" }
+                                }
+                                p { class: "event-body",
+                                    "Monst will reconcile the original request with the daemon."
+                                }
+                                if let Some(req_id) = data.pending["request_id"].as_str() {
+                                    code { class: "event-meta-code", "request {req_id}" }
+                                }
+                                if data.can_retry && data.online {
+                                    button {
+                                        r#type: "button",
+                                        onclick: move |_| {
+                                            let req = model.read().pending.clone();
+                                            spawn_forever(submit(model, req));
+                                        },
+                                        "Resend original request"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            section { class: "composer-tray", aria_label: "Authorized operations",
+                if target_kind == "review" {
+                    {
+                        let review_key = draft_key.clone();
+                        let review_key_submit = draft_key.clone();
+                        let item_approve = item.clone();
+                        let item_changes = item.clone();
+                        let item_shortcut = item.clone();
+                        let reason_len = reason.read().chars().count();
+                        let reason_empty = reason.read().trim().is_empty();
+                        rsx! {
+                            div { class: "composer-editor",
+                                label { r#for: "review-reason", "Reason for changes" }
+                                textarea {
+                                    id: "review-reason",
+                                    rows: 3,
+                                    maxlength: 2000,
+                                    disabled: !can_act,
+                                    placeholder: "Describe requested changes to enable Request changes…",
+                                    value: "{reason}",
+                                    oninput: move |event| {
+                                        let next = event.value();
+                                        reason.set(next.clone());
+                                        model.write().review_drafts.insert(review_key.clone(), next);
+                                    },
+                                    onkeydown: move |event| {
+                                        if (event.modifiers().ctrl() || event.modifiers().meta())
+                                            && event.key() == Key::Enter
+                                            && can_act
+                                            && !reason.read().trim().is_empty()
+                                        {
+                                            event.prevent_default();
+                                            let body = reason.read().clone();
+                                            confirm(model, "request_changes", "review", &item_shortcut, &body);
+                                        }
+                                    },
+                                }
+                            }
+                            div { class: "composer-footer",
+                                span { class: "composer-hint",
+                                    if let Some(note) = lock_reason {
+                                        "{note}"
+                                    } else {
+                                        "Ctrl/Cmd+Enter requests changes · {reason_len}/2000"
+                                    }
+                                }
+                                div { class: "inline",
+                                    button {
+                                        class: "primary",
+                                        r#type: "button",
+                                        disabled: !can_act,
+                                        onclick: move |_| confirm(model, "approve", "review", &item_approve, ""),
+                                        "Approve review"
+                                    }
+                                    button {
+                                        class: "warning-btn",
+                                        r#type: "button",
+                                        disabled: !can_act || reason_empty,
+                                        onclick: move |_| {
+                                            let body = reason.read().clone();
+                                            model.write().review_drafts.insert(review_key_submit.clone(), body.clone());
+                                            confirm(model, "request_changes", "review", &item_changes, &body);
+                                        },
+                                        "Request changes"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if target_kind == "task" {
+                    div { class: "composer-footer",
+                        span { class: "composer-hint",
+                            if let Some(note) = lock_reason {
+                                "{note}"
+                            } else {
+                                "Start a remote session for this task on {data.daemon}."
+                            }
+                        }
+                        button {
+                            class: "primary",
+                            r#type: "button",
+                            disabled: !can_act,
+                            onclick: move |_| confirm(model, "start", "task", &item, ""),
+                            "Start session"
+                        }
+                    }
+                } else {
+                    div { class: "composer-footer",
+                        span { class: "composer-hint",
+                            if let Some(note) = lock_reason {
+                                "{note}"
+                            } else if operable_session {
+                                "Authorized ({data.role}) · submit session control to {data.daemon}."
+                            } else {
+                                "Session is {detail_status} — no pause or resume operation is available."
+                            }
+                        }
+                        if operable_session {
+                            button {
+                                class: if detail_status == "paused" { "primary" } else { "" },
+                                r#type: "button",
+                                disabled: !can_act,
+                                onclick: move |_| confirm(model, &session_action.to_lowercase(), "session", &item, ""),
+                                "{session_action}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn DetailInspector(model: Signal<Model>, confirmed: Option<String>, connection: String) -> Element {
+    let data = model.read();
+    let mut context_open = use_signal(is_wide_viewport);
+    let target_kind = text(&data.detail["target"], "kind").to_owned();
+    let target_id = text(&data.detail["target"], "id").to_owned();
+    let detail_status = text(&data.detail, "status").to_owned();
+    let project_label = text(&data.snapshot, "project_label").to_owned();
+
+    let related: Vec<Value> = rows(&data.snapshot["edges"])
+        .iter()
+        .filter_map(|edge| {
+            let from = text(edge, "from");
+            let to = text(edge, "to");
+            let peer_id = if from == target_id {
+                to
+            } else if to == target_id {
+                from
+            } else {
+                return None;
+            };
+            rows(&data.snapshot["sessions"])
+                .iter()
+                .find(|s| text(s, "id") == peer_id)
+                .cloned()
+        })
+        .collect();
+
+    let is_open = *context_open.read();
+    rsx! {
+        aside { class: "context-inspector", aria_label: "Item metadata", inert: data.views.then_some(""),
+            details { class: "context-disclosure", open: is_open,
+                summary {
+                    class: "context-summary",
+                    onclick: move |event| {
+                        event.prevent_default();
+                        let next = !*context_open.read();
+                        context_open.set(next);
+                    },
+                    span { class: "context-summary-title", "Context" }
+                    span { class: "context-chevron", aria_hidden: "true", if is_open { "▾" } else { "▸" } }
+                }
+                div { class: "context-body",
+                    dl { class: "inspector-dl",
+                        dt { "Target" } dd { code { "{target_id}" } }
+                        dt { "Kind" } dd { "{target_kind}" }
+                        dt { "Status" } dd { "{detail_status}" }
+                        dt { "Project" } dd { "{project_label}" }
+                        dt { "Daemon" } dd { code { "{data.daemon}" } }
+                        dt { "Role" } dd { "{data.role}" }
+                        dt { "Connection" } dd { "{connection}" }
+                        if let Some(confirmed) = confirmed {
+                            dt { "Last confirmed" } dd { "{confirmed}" }
+                        }
+                    }
+                    if !related.is_empty() {
+                        h3 { class: "inspector-subheading", "Linked sessions" }
+                        ul { class: "inspector-links",
+                            for peer in related {
+                                {
+                                    let peer_id = text(&peer, "id").to_owned();
+                                    let peer_label = text(&peer, "label").to_owned();
+                                    let peer_status = text(&peer, "status").to_owned();
+                                    rsx! {
+                                        li { key: "{peer_id}",
+                                            button {
+                                                class: "inspector-link-btn",
+                                                r#type: "button",
+                                                onclick: move |_| open(model, "session", &peer),
+                                                span { "{peer_label}" }
+                                                span { class: "muted", "{peer_status}" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -520,23 +1147,58 @@ fn Confirm(mut model: Signal<Model>) -> Element {
     let data = model.read();
     let confirmation = data.confirmation.clone();
     let action = text(&confirmation, "action").replace('_', " ");
+    let reason_preview = confirmation["request"]["reason"]
+        .as_str()
+        .map(str::to_owned);
     rsx! {
         div { class: "scrim",
-            section { class: "confirm-dialog", role: "dialog", aria_modal: "true", aria_labelledby: "confirm-heading",
-                onkeydown: move |event| { if event.key() == Key::Escape { model.write().confirmation = Value::Null; } },
+            section {
+                class: "confirm-dialog",
+                role: "dialog",
+                aria_modal: "true",
+                aria_labelledby: "confirm-heading",
+                onkeydown: move |event| {
+                    if event.key() == Key::Escape {
+                        model.write().confirmation = Value::Null;
+                    }
+                },
                 h2 { id: "confirm-heading", "Confirm {action}" }
                 dl {
                     dt { "Work item" } dd { "{text(&confirmation,\"label\")}" }
                     dt { "Project" } dd { "{text(&data.snapshot,\"project_label\")}" }
                     dt { "Daemon" } dd { code { "{data.daemon}" } }
+                    if let Some(reason) = &reason_preview {
+                        dt { "Reason" } dd { "{reason}" }
+                    }
                 }
                 div { class: "inline",
-                    button { onclick: move |_| model.write().confirmation = Value::Null, "Cancel" }
-                    button { id: "confirm-accept", class: "primary", disabled: !data.online || !data.pending.is_null(), onclick: move |_| {
-                        let request = model.read().confirmation["request"].clone();
-                        model.write().confirmation = Value::Null;
-                        spawn_forever(submit(model, request));
-                    }, "Confirm {action}" }
+                    button { r#type: "button", onclick: move |_| model.write().confirmation = Value::Null, "Cancel" }
+                    button {
+                        id: "confirm-accept",
+                        class: "primary",
+                        r#type: "button",
+                        disabled: !data.online || !data.pending.is_null(),
+                        onclick: move |_| {
+                            let request = model.read().confirmation["request"].clone();
+                            let clear_key = if request["action"] == "request_changes" {
+                                request["project_id"]
+                                    .as_str()
+                                    .zip(request["target"]["id"].as_str())
+                                    .map(|(p, t)| (p.to_owned(), t.to_owned()))
+                            } else {
+                                None
+                            };
+                            {
+                                let mut state = model.write();
+                                state.confirmation = Value::Null;
+                                if let Some(key) = clear_key {
+                                    state.review_drafts.remove(&key);
+                                }
+                            }
+                            spawn_forever(submit(model, request));
+                        },
+                        "Confirm {action}"
+                    }
                 }
             }
         }
@@ -557,8 +1219,8 @@ fn Devices(mut model: Signal<Model>) -> Element {
         section { class: "settings",
             h2 { "Pair a device" }
             if is_admin {
-                button { class: "primary", disabled: settings_locked, onclick: move |_| { spawn(async move {
-                    match request( json!({"op":"issue_invitation","role":"operator","ttl_seconds":300})).await {
+                button { class: "primary", r#type: "button", disabled: settings_locked, onclick: move |_| { spawn(async move {
+                    match request(json!({"op":"issue_invitation","role":"operator","ttl_seconds":300})).await {
                         Ok(value) => model.write().invitation = value,
                         Err(error) => fail(model, error),
                     }
@@ -569,31 +1231,31 @@ fn Devices(mut model: Signal<Model>) -> Element {
                         if let Some(svg) = qr_svg(invitation) { div { class: "qr", role: "img", aria_label: "Pairing invitation QR", dangerous_inner_html: svg } }
                         code { "{invitation}" }
                         p { "Expires {data.invitation[\"expires_at\"].as_f64().map(display_time).unwrap_or_default()}" }
-                        button { onclick: move |_| model.write().invitation = Value::Null, "Hide invitation" }
+                        button { r#type: "button", onclick: move |_| model.write().invitation = Value::Null, "Hide invitation" }
                     }
                 }
                 h2 { "Trusted devices" }
                 ul { class: "work-list",
                     for item in rows(&data.devices) {
                         {
-                            let ID = text(item,"id").to_owned();
-                            let label = text(item,"label").to_owned();
-                            let edit = ID.clone();
-                            let removing = ID.clone();
+                            let device_id = text(item, "id").to_owned();
+                            let label = text(item, "label").to_owned();
+                            let edit = device_id.clone();
+                            let removing = device_id.clone();
                             rsx! {
-                                li { class: "device-row", key: "{ID}",
+                                li { class: "device-row", key: "{device_id}",
                                     div {
                                         strong { "{label}" }
                                         p { class: "muted", "{text(item,\"status\")}"
-                                            if ID == data.device { " · This device" }
+                                            if device_id == data.device { " · This device" }
                                         }
                                         if let Some(seen) = item["last_seen"].as_f64() { p { class: "muted", "Last seen {display_time(seen)}" } }
                                     }
                                     if item["status"] == "active" {
                                         div { class: "inline",
-                                            button { disabled: settings_locked, onclick: move |_| { selected.set(edit.clone()); rename.set(label.clone()); }, "Rename" }
-                                            if ID != data.device {
-                                                button { disabled: settings_locked, onclick: move |_| revoke.set(removing.clone()), "Revoke" }
+                                            button { r#type: "button", disabled: settings_locked, onclick: move |_| { selected.set(edit.clone()); rename.set(label.clone()); }, "Rename" }
+                                            if device_id != data.device {
+                                                button { r#type: "button", disabled: settings_locked, onclick: move |_| revoke.set(removing.clone()), "Revoke" }
                                             }
                                         }
                                     }
@@ -603,23 +1265,27 @@ fn Devices(mut model: Signal<Model>) -> Element {
                     }
                 }
                 if !selected.read().is_empty() {
-                    label { r#for: "renaming", "New device name" }
-                    input { id: "renaming", value: "{rename}", oninput: move |event| rename.set(event.value()) }
-                    button { onclick: move |_| {
-                        let payload = json!({"op":"rename_device","device_id":&*selected.read(),"label":&*rename.read()});
-                        selected.set(String::new());
-                        spawn(device_update(model, payload));
-                    }, "Save name" }
+                    div { class: "device-edit",
+                        label { r#for: "renaming", "New device name" }
+                        input { id: "renaming", value: "{rename}", oninput: move |event| rename.set(event.value()) }
+                        button { r#type: "button", onclick: move |_| {
+                            let payload = json!({"op":"rename_device","device_id":&*selected.read(),"label":&*rename.read()});
+                            selected.set(String::new());
+                            spawn(device_update(model, payload));
+                        }, "Save name" }
+                    }
                 }
                 if !revoke.read().is_empty() {
                     div { class: "confirmation",
                         p { "Revoke this device and end its remote access?" }
-                        button { onclick: move |_| revoke.set(String::new()), "Cancel" }
-                        button { onclick: move |_| {
-                            let payload = json!({"op":"revoke_device","device_id":&*revoke.read()});
-                            revoke.set(String::new());
-                            spawn(device_update(model, payload));
-                        }, "Confirm revocation" }
+                        div { class: "inline",
+                            button { r#type: "button", onclick: move |_| revoke.set(String::new()), "Cancel" }
+                            button { r#type: "button", onclick: move |_| {
+                                let payload = json!({"op":"revoke_device","device_id":&*revoke.read()});
+                                revoke.set(String::new());
+                                spawn(device_update(model, payload));
+                            }, "Confirm revocation" }
+                        }
                     }
                 }
             } else {
@@ -630,7 +1296,7 @@ fn Devices(mut model: Signal<Model>) -> Element {
                 input { r#type: "checkbox", checked: preferences, disabled: settings_locked, onchange: move |event| {
                     let enabled = event.checked();
                     spawn(async move {
-                        match request( json!({"op":"set_preferences","enabled":enabled})).await {
+                        match request(json!({"op":"set_preferences","enabled":enabled})).await {
                             Ok(value) => model.write().prefs = value["enabled"].as_bool().unwrap_or_default(),
                             Err(error) => fail(model, error),
                         }
@@ -655,6 +1321,86 @@ fn Devices(mut model: Signal<Model>) -> Element {
                 p { class: "muted", "Biometric unlock is unavailable on this device." }
             }
         }
+    }
+}
+
+#[component]
+fn MonstMark() -> Element {
+    rsx! {
+        svg { class: "brand-mark", width: "20", height: "20", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            path { d: "M3 18V6l4.5 5L12 6v12m0 0V6l4.5 5L21 6v12", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round" }
+        }
+    }
+}
+
+#[component]
+fn IconMenu() -> Element {
+    rsx! {
+        svg { width: "18", height: "18", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            path { d: "M4 7h16M4 12h16M4 17h16", stroke: "currentColor", stroke_width: "1.9", stroke_linecap: "round" }
+        }
+    }
+}
+
+#[component]
+fn IconSidebarToggle(collapsed: bool) -> Element {
+    rsx! {
+        svg { width: "17", height: "17", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            rect { x: "3", y: "4", width: "18", height: "16", rx: "2.5", stroke: "currentColor", stroke_width: "1.8" }
+            path { d: "M9 4v16", stroke: "currentColor", stroke_width: "1.8" }
+            if collapsed {
+                path { d: "m13.5 9.5 2.5 2.5-2.5 2.5", stroke: "currentColor", stroke_width: "1.8", stroke_linecap: "round", stroke_linejoin: "round" }
+            } else {
+                path { d: "m15.5 9.5-2.5 2.5 2.5 2.5", stroke: "currentColor", stroke_width: "1.8", stroke_linecap: "round", stroke_linejoin: "round" }
+            }
+        }
+    }
+}
+
+#[component]
+fn IconWork() -> Element {
+    rsx! {
+        svg { width: "17", height: "17", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            path { d: "M4 12h3.5l2.2-5 4.2 10 2.4-5H20", stroke: "currentColor", stroke_width: "1.85", stroke_linecap: "round", stroke_linejoin: "round" }
+        }
+    }
+}
+
+#[component]
+fn IconReview() -> Element {
+    rsx! {
+        svg { width: "17", height: "17", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            path { d: "M9 12.2 11.2 14.4 15.6 9.8", stroke: "currentColor", stroke_width: "1.85", stroke_linecap: "round", stroke_linejoin: "round" }
+            circle { cx: "12", cy: "12", r: "8.5", stroke: "currentColor", stroke_width: "1.8" }
+        }
+    }
+}
+
+#[component]
+fn IconDevices() -> Element {
+    rsx! {
+        svg { width: "17", height: "17", view_box: "0 0 24 24", fill: "none", "aria-hidden": "true",
+            rect { x: "3", y: "5", width: "13", height: "10", rx: "1.8", stroke: "currentColor", stroke_width: "1.8" }
+            path { d: "M2 18h14", stroke: "currentColor", stroke_width: "1.8", stroke_linecap: "round" }
+            rect { x: "16", y: "9", width: "5", height: "10", rx: "1.2", stroke: "currentColor", stroke_width: "1.8" }
+        }
+    }
+}
+
+fn tag_class(status: &str) -> &'static str {
+    match status {
+        "paused" | "Needs review" | "Changes requested" => "tag is-warning",
+        "failed" | "revoked" => "tag is-danger",
+        "queued" | "Ready" => "tag is-muted",
+        _ => "tag",
+    }
+}
+
+fn status_dot_class(status: &str) -> &'static str {
+    match status {
+        "running" => "status-dot is-running",
+        "paused" | "Needs review" => "status-dot is-paused",
+        _ => "status-dot",
     }
 }
 
@@ -743,7 +1489,11 @@ async fn reconnect(model: Signal<Model>) {
     refresh(model).await;
     let pending = model.read().pending.clone();
     if !pending.is_null() && model.read().online {
-        match request( json!({"op":"outcome","project_id":pending["project_id"],"request_id":pending["request_id"]})).await {
+        match request(
+            json!({"op":"outcome","project_id":pending["project_id"],"request_id":pending["request_id"]}),
+        )
+        .await
+        {
             Ok(outcome) => reconcile(model, &outcome),
             Err(error) => fail(model, error),
         }
@@ -788,6 +1538,17 @@ async fn refresh(mut model: Signal<Model>) {
             state.online = true;
             state.runtime_offline = false;
             state.message.clear();
+            let current_detail = state.detail["target"].clone();
+            if !current_detail.is_null() {
+                let project = state.selected.clone();
+                drop(state);
+                if let Ok(updated) =
+                    request(json!({"op":"detail","project_id":project,"target":current_detail}))
+                        .await
+                {
+                    model.write().detail = updated;
+                }
+            }
         }
         Err(error) => fail(model, error),
     }
@@ -938,6 +1699,10 @@ fn rows(value: &Value) -> &[Value] {
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_default()
+}
+
+fn non_empty_str<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value[key].as_str().filter(|s| !s.trim().is_empty())
 }
 
 fn qr_svg(code: &str) -> Option<String> {

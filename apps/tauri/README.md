@@ -1,6 +1,6 @@
 # Monst Remote
 
-The Tauri 2 desktop and handset targets package the same dark Dioxus 0.7 WASM bundle. The handset opens the project-grouped session list with destinations in the bottom safe area. The main window uses the bundled assets and calls Rust for iroh, device key storage, app-private snapshots, incoming OS links, notifications, and supported biometric unlock. Follow the service guide to configure a daemon and get the first invitation. [Remote service guide](../../docs/remote-service.md)
+The Tauri 2 desktop and handset targets package the same dark Dioxus 0.7 WASM bundle. Desktop uses a collapsible left feature sidebar (collapsing to an icon rail with accessible labels), and handset/tablet opens the same navigation as a modal left drawer from the top bar. Live work stays list-first with an accessible graph alternate, and selecting a session, task, or review opens a center activity column paired with a collapsible Context disclosure and a contextual operations tray limited to authorized actions. The main window uses the bundled assets and calls Rust for iroh, device key storage, app-private snapshots, incoming OS links, notifications, and supported biometric unlock. Follow the service guide to configure a daemon and get the first invitation. [Remote service guide](../../docs/remote-service.md)
 
 ## Build the web bundle
 
@@ -20,7 +20,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory apps/tauri/dist
 
 Open `http://127.0.0.1:4178`. **Try an expired code** displays the expired fixture. **Open sample project** enters a synthetic project. Adding `?fixture=interrupt` drops the connection after an intent reaches the sample runtime so **Reconnect** can reconcile it. The `?fixture=revoked` case revokes the sample device on refresh. The preview uses in-memory fixtures and never connects to a Monst daemon.
 
-With Playwright and Chromium available, the smoke test covers 390 px and 1280 px viewports. It checks the list-first default, keyboard focus on return, review details, project and daemon confirmation, interrupted intent recovery, and scanning a screenshot of the expired fixture QR. Set `PLAYWRIGHT_MODULE` to an installed module path if it is outside the checkout. Set `CHROMIUM_PATH` for a system browser. Optional captures use fixture data only. Set a short temporary directory such as `TMPDIR=/tmp` if Chromium cannot create its profile socket.
+With Playwright and Chromium available, the smoke test covers 390 px and 1280 px viewports. It checks the collapsible desktop icon rail, focus-trapped handset left drawer, list-first default and graph alternate, center activity feed with collapsible Context disclosure and contextual authorized operations tray, keyboard focus on return, project and daemon confirmation, interrupted intent recovery, and scanning a screenshot of the expired fixture QR. Set `PLAYWRIGHT_MODULE` to an installed module path if it is outside the checkout. Set `CHROMIUM_PATH` for a system browser. Optional captures use fixture data only. Set a short temporary directory such as `TMPDIR=/tmp` if Chromium cannot create its profile socket.
 
 ```sh
 CHROMIUM_PATH=/usr/bin/chromium node apps/tauri/preview-test.mjs
@@ -28,14 +28,16 @@ CHROMIUM_PATH=/usr/bin/chromium node apps/tauri/preview-test.mjs
 
 ## CI evidence
 
-The workspace Rust gate checks local direct and relay-only iroh paths, authenticated controls, invitation expiry and consumption, durable identity/registry state, and a typed loopback session bridge. The **Remote client quality gate** builds the shared bundle, runs Chromium at handset and desktop widths, and runs the Linux Tauri tests. The browser checks bottom navigation, the expanded project group, focus and filters, the compact toolbar, dark-only styling, and horizontal overflow.
+The workspace Rust gate checks local direct and relay-only iroh paths, authenticated controls, invitation expiry and consumption, durable identity/registry state, and a typed loopback session bridge. The **Remote client quality gate** builds the shared bundle, runs Chromium at handset and desktop widths, and runs the Linux Tauri tests. The browser checks the collapsible left sidebar and handset left sheet, expanded project group, focus and filters, conversation-first detail and contextual operations tray, compact top bar, dark-only styling, and horizontal overflow.
 
 Set `MONST_PREVIEW_CAPTURE` to save the same synthetic fixture screens uploaded by CI.
 
 | Capture files | Viewports | Canonical criterion and evidence |
 | --- | --- | --- |
 | `expired-390.png`, `expired-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS2.T1.AC1`. Expired invitation and recovery in the discoverable pairing screen. The browser test also decodes the fixture QR. |
-| `work-390.png`, `work-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3`. The same scoped Live work list on both targets. The handset shows its bottom destinations and expanded project group, and the test opens Graph and restores list focus from details. |
+| `work-390.png`, `work-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3`. Scoped Live work list on both targets, left feature sidebar on desktop, and list-first default with accessible Graph alternate. |
+| `sidebar-collapsed-1280.png`, `handset-sheet-390.png` | 1280 × 850 and 390 × 850 | `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3`. Collapsed desktop icon rail with accessible destination labels and focus-trapped handset left drawer. |
+| `run-detail-390.png`, `run-detail-1280.png`, `review-composer-390.png`, `review-composer-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3`. Center activity feed with collapsible Context disclosure, contextual authorized operations tray, and review reason composer. |
 | `offline-390.png`, `offline-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS1.T1.AC2`, `E8.TS3.T1.AC1`. Cached rows remain dated and the session control waits for reconciliation after the fixture disconnect. |
 | `revoked-390.png`, `revoked-1280.png` | 390 × 850 and 1280 × 850 | `E8.TS2.T1.AC2`. A revoked response clears the cached workspace and returns to pairing. |
 
