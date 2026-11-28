@@ -5,12 +5,11 @@
 .outline-empty { padding: .3rem .55rem; color: var(--muted); font-size: .86rem; }
 .tree-list { list-style: none; padding: 0; margin: 0; }
 .tree-list .tree-list { margin: .15rem 0 .22rem .48rem; padding-left: .3rem; border-left: 1px solid var(--line-strong); }
-.tree-branch > summary, .tree-leaf { display: flex; gap: .1rem; align-items: stretch; border-radius: .34rem; }
-.tree-branch > summary { list-style: none; cursor: pointer; }
-.tree-branch > summary::-webkit-details-marker { display: none; }
-.tree-branch > summary:hover, .tree-leaf:hover { background: var(--panel); }
-.tree-chevron { display: grid; place-items: center; width: 1.12rem; flex: none; font-size: 1.08rem; color: var(--teal); }
-.tree-branch[open] > summary > .tree-chevron { transform: rotate(90deg); }
+.tree-list[hidden] { display: none; }
+.tree-row { display: flex; gap: .1rem; align-items: stretch; border-radius: .34rem; }
+.tree-row:hover { background: var(--panel); }
+.tree-chevron { display: grid; place-items: center; width: 1.12rem; flex: none; font-size: 1.08rem; color: var(--teal); border: 0; padding: 0; background: transparent; }
+.tree-chevron[aria-expanded="true"] > span { transform: rotate(90deg); }
 .tree-point { width: 1.12rem; flex: none; background: radial-gradient(circle at center, var(--line-strong) 2px, transparent 2.5px); }
 .tree-link { min-width: 0; flex: 1; display: grid; align-content: center; gap: .12rem; padding: .37rem .36rem; color: var(--ink); text-decoration: none; border-radius: .34rem; }
 .tree-link[aria-current] { background: var(--teal-soft); color: var(--teal-deep); box-shadow: inset 2px 0 var(--teal); font-weight: 690; }
@@ -94,7 +93,7 @@
 .project-card p { color: var(--muted); font-size: .83rem; }
 @media (max-width: 799px) {
     .screen-content { padding: .9rem .85rem 1.1rem; }
-    .tree-branch > summary, .tree-leaf, .reader-tabs a, .back-link { min-height: 44px; }
+    .tree-row, .reader-tabs a, .back-link { min-height: 44px; }
     .tree-link, .reader-tabs a { display: grid; align-content: center; }
     .tree-chevron, .tree-point { width: 44px; }
     .node-row, .commit-summary, .symbol-details summary, .search-filters :where(input,select), .primary-action { min-height: 44px; }

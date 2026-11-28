@@ -263,11 +263,23 @@ def check_task_hook(project, context):
     print("Claude hook event replay passed for two tasks in one session", flush=True)
 
 
-def check_browser(binary, project, revision, engine, executable):
+def check_browser(binary, project, revision, engine, executable, screenshots, axe_script):
     from playwright.sync_api import expect, sync_playwright
 
     def markdown():
         return {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in (project / "specs").rglob("*.md")}
+
+    def review_screen(page, name):
+        if axe_script:
+            page.evaluate(axe_script)
+            violations = page.evaluate("""async () => {
+                const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+                const result = await axe.run(document, {runOnly: {type: 'tag', values: tags}});
+                return result.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}));
+            }""")
+            assert not violations, (name, violations)
+        if screenshots:
+            page.screenshot(path=screenshots / f"{name}.png", animations="disabled")
 
     before = markdown()
     status = git(project, "status", "--porcelain=v1", "--", "specs").stdout
@@ -294,7 +306,13 @@ def check_browser(binary, project, revision, engine, executable):
             assert page.locator("html").evaluate("(html) => getComputedStyle(html).backgroundColor") == "rgb(16, 18, 17)"
             assert page.get_by_role("navigation", name="Views", exact=True).count() == 0
             outline = page.get_by_role("navigation", name="Project navigation")
-            assert outline.locator(".tree-list").first.locator(":scope > li > details > summary .tree-handle, :scope > li > .tree-leaf .tree-handle").all_text_contents() == ["E1", "E2", "E10", "E11"]
+            assert outline.locator(".tree-list").first.locator(":scope > li > .tree-row .tree-handle").all_text_contents() == ["E1", "E2", "E10", "E11"]
+            expand = outline.get_by_role("button", name="Toggle E2 children", exact=True)
+            expect(expand).to_have_attribute("aria-expanded", "false")
+            expand.focus()
+            expand.press("Enter")
+            expect(expand).to_have_attribute("aria-expanded", "true")
+            expect(outline.get_by_role("link", name="E2.TS1 Git tracing")).to_be_visible()
             outline.get_by_role("link", name="E2 Trace and spec search").click()
             outline.get_by_role("link", name="E2.TS1 Git tracing").click()
             outline.get_by_role("link", name="E2.TS1.T1 Check Git trailers").click()
@@ -320,6 +338,7 @@ def check_browser(binary, project, revision, engine, executable):
             expect(page).to_have_url(url + "/timeline#event-" + revision)
             expect(page.get_by_text(revision, exact=True)).to_be_visible()
             expect(page.locator("time")).to_have_attribute("datetime", git(project, "show", "-s", "--format=%cI", revision).stdout.strip())
+            review_screen(page, "spec-timeline")
             page.goto(f"{specs}/E2.TS1.T2/timeline")
             expect(page).to_have_url(f"{specs}/{EMPTY}/timeline")
             expect(page.get_by_text("No timeline events for this spec.")).to_be_visible()
@@ -334,6 +353,7 @@ def check_browser(binary, project, revision, engine, executable):
             assert graph.locator(".graph-branches .mono").all_text_contents() == ["E1", "E2", "E10", "E11"]
             graph.get_by_role("link", name="Expand E2 in graph").click()
             graph.get_by_role("link", name="Expand E2.TS1 in graph").click()
+            review_screen(page, "spec-graph")
             graph.get_by_role("link", name="E2.TS1.T1 Check Git trailers").click()
             expect(page).to_have_url(url)
             page.keyboard.press("/")
@@ -359,6 +379,7 @@ def check_browser(binary, project, revision, engine, executable):
             assert handset.locator("html").evaluate("(html) => getComputedStyle(html).colorScheme") == "dark"
             menu = views.get_by_role("button", name="Menu", exact=True)
             assert menu.bounding_box()["height"] >= 44
+            review_screen(handset, "spec-handset")
             menu.click()
             sheet = handset.get_by_role("dialog")
             expect(sheet).to_be_visible()
@@ -366,6 +387,7 @@ def check_browser(binary, project, revision, engine, executable):
             assert sheet.bounding_box()["height"] > 700
             expect(sheet.get_by_role("link", name="All projects")).to_be_visible()
             expect(sheet.get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
+            review_screen(handset, "spec-handset-menu")
             handset.keyboard.press("Escape")
             expect(sheet).to_have_count(0)
             expect(menu).to_be_focused()
@@ -396,7 +418,12 @@ def main():
     parser.add_argument("--monst", type=Path, required=True)
     parser.add_argument("--browser", choices=("chromium", "webkit", "firefox"), default="chromium")
     parser.add_argument("--browser-executable", type=Path)
+    parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--axe-script", type=Path)
     args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
+    axe_script = args.axe_script.read_text(encoding="utf-8") if args.axe_script else None
     with TemporaryDirectory(prefix="monst-e2-") as folder:
         project = Path(folder) / "project"
         outside = Path(folder) / "outside"
@@ -406,7 +433,7 @@ def main():
         revision = fixture(project, daemon)
         context = check_mcp(daemon, args.monst.resolve(), project, revision, outside)
         check_task_hook(project, context)
-        check_browser(daemon, project, revision, args.browser, args.browser_executable)
+        check_browser(daemon, project, revision, args.browser, args.browser_executable, args.screenshots, axe_script)
 
 
 if __name__ == "__main__":

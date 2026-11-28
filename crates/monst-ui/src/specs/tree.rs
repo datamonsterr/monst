@@ -59,19 +59,24 @@ fn Branch(
     rsx! {
         li { class: "tree-node",
             if catalog.children(Some(&id)).next().is_some() {
-                details { open: expanded.contains(&id), class: "tree-branch",
-                    summary {
-                        span { class: "tree-chevron", aria_hidden: "true", "›" }
-                        {link}
+                div { class: "tree-row",
+                    button {
+                        class: "tree-chevron",
+                        r#type: "button",
+                        "data-tree-toggle": "true",
+                        aria_label: "Toggle {node.handle} children",
+                        aria_expanded: expanded.contains(&id),
+                        span { aria_hidden: "true", "›" }
                     }
-                    ul { class: "tree-list",
-                        for child in catalog.children(Some(&id)) {
-                            Branch { key: "{child.id}", catalog: catalog.clone(), id: child.id.clone(), active: active.clone(), expanded: expanded.clone() }
-                        }
+                    {link}
+                }
+                ul { class: "tree-list", hidden: !expanded.contains(&id),
+                    for child in catalog.children(Some(&id)) {
+                        Branch { key: "{child.id}", catalog: catalog.clone(), id: child.id.clone(), active: active.clone(), expanded: expanded.clone() }
                     }
                 }
             } else {
-                div { class: "tree-leaf",
+                div { class: "tree-row",
                     span { class: "tree-point", aria_hidden: "true" }
                     {link}
                 }

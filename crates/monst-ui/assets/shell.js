@@ -28,3 +28,13 @@ document.addEventListener("keydown", (event) => {
         search.focus();
     }
 });
+
+for (const button of document.querySelectorAll("[data-tree-toggle]")) {
+    const children = button.closest(".tree-node")?.querySelector(":scope > .tree-list");
+    if (!children) continue;
+    button.addEventListener("click", () => {
+        const expanded = children.hidden;
+        children.hidden = !expanded;
+        button.setAttribute("aria-expanded", String(expanded));
+    });
+}
