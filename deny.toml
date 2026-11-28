@@ -84,4 +84,8 @@ skip = [
     { name = "windows_x86_64_gnu", version = "=0.42.2" },
     { name = "windows_x86_64_gnullvm", version = "=0.42.2" },
     { name = "windows_x86_64_msvc", version = "=0.42.2" },
+    # Dioxus macros (0.8), Axum/tungstenite (0.10), and SQLx flume (0.9) pin prior semver generations alongside iroh 1.5.
+    { name = "convert_case", version = "=0.8.0" },
+    { name = "sha1", version = "=0.10.7" },
+    { name = "spin", version = "=0.9.9" },
 ]
