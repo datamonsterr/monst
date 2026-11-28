@@ -41,8 +41,10 @@ pub fn PageShell(
     children: Element,
     #[props(default)] inspector: Option<Element>,
     #[props(default)] search_active: bool,
+    #[props(default)] inspector_label: Option<String>,
 ) -> Element {
     let has_inspector = inspector.is_some();
+    let inspector_label = inspector_label.as_deref().unwrap_or("Selection details");
     rsx! {
         a { class: "skip-link", href: "#main", "Skip to content" }
         div {
@@ -74,7 +76,7 @@ pub fn PageShell(
             }
             main { id: "main", tabindex: "-1", class: "workspace-main", {children} }
             if let Some(panel) = inspector {
-                aside { class: "context-inspector", aria_label: "Selection details", {panel} }
+                aside { class: "context-inspector", aria_label: "{inspector_label}", {panel} }
             }
             if let Some(project) = &project {
                 MobileNavigation { project: project.clone(), search_active, rail }

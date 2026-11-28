@@ -43,7 +43,10 @@ pub enum WorkerEvent {
 pub enum WorkerOutcome {
     Complete,
     Stopped,
-    RateLimited { reason: String, until_ms: Option<u64> },
+    RateLimited {
+        reason: String,
+        until_ms: Option<u64>,
+    },
     Failed(String),
 }
 

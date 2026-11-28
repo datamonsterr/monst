@@ -11,4 +11,6 @@ workspace = true
 [dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["macro", "html", "signals"] }
 dioxus-ssr = "0.7"
+monst-proto = { workspace = true }
+monst-ui-graph = { path = "../monst-ui-graph" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }

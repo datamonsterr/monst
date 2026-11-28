@@ -17,7 +17,10 @@ use monst_proto::sessions::{
     AccountAlias, CommandReceipt, CommandRequest, ProjectKey, RequestKey, RunKey, SessionEvent,
     SessionSnapshot,
 };
-use tokio::{sync::{broadcast, mpsc, oneshot}, task::JoinHandle};
+use tokio::{
+    sync::{broadcast, mpsc, oneshot},
+    task::JoinHandle,
+};
 
 use actor::Action;
 
@@ -49,7 +52,7 @@ pub enum Error {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum Update {
-    Event(SessionEvent),
+    Event(Box<SessionEvent>),
     AccountPolicy,
 }
 
@@ -64,7 +67,14 @@ impl Orchestrator {
     /// Import the local approval manifest and start the scheduler.
     ///
     /// Cancellation before the actor starts releases the state lock after open completes.
-    pub async fn open(configuration: Configuration, harness: Arc<dyn Harness>) -> Result<(Self, JoinHandle<()>)> {
+    ///
+    /// # Errors
+    /// Returns [`Error::Config`] if the manifest or approvals fail validation against Git, or
+    /// [`Error::State`] / [`Error::Io`] if the durable state directory cannot be locked or read.
+    pub async fn open(
+        configuration: Configuration,
+        harness: Arc<dyn Harness>,
+    ) -> Result<(Self, JoinHandle<()>)> {
         actor::open(configuration, harness).await
     }
 
@@ -75,22 +85,47 @@ impl Orchestrator {
     }
 
     /// Return a scoped snapshot. Dropping the future discards only the response.
+    ///
+    /// # Errors
+    /// Returns [`Error::NotFound`] if the project is unknown or [`Error::Closed`] after shutdown.
     pub async fn snapshot(&self, project: ProjectKey) -> Result<SessionSnapshot> {
         self.ask(|reply| Action::Snapshot(project, reply)).await
     }
 
     /// Submit a command. Once accepted by the actor, dropping the response does not undo it.
-    pub async fn command(&self, project: ProjectKey, request: CommandRequest) -> Result<CommandReceipt> {
-        self.ask(|reply| Action::Command(project, request, reply)).await
+    ///
+    /// # Errors
+    /// Returns [`Error::NotFound`] for unknown targets, [`Error::Conflict`] for invalid state
+    /// transitions or mismatched idempotency keys, or [`Error::State`] / [`Error::Closed`].
+    pub async fn command(
+        &self,
+        project: ProjectKey,
+        request: CommandRequest,
+    ) -> Result<CommandReceipt> {
+        self.ask(|reply| Action::Command(project, request, reply))
+            .await
     }
 
     /// Reconcile an accepted command. Dropping the future discards only the response.
-    pub async fn receipt(&self, project: ProjectKey, request: RequestKey) -> Result<CommandReceipt> {
-        self.ask(|reply| Action::Receipt(project, request, reply)).await
+    ///
+    /// # Errors
+    /// Returns [`Error::NotFound`] if the project or request key does not exist, or
+    /// [`Error::Closed`] after shutdown.
+    pub async fn receipt(
+        &self,
+        project: ProjectKey,
+        request: RequestKey,
+    ) -> Result<CommandReceipt> {
+        self.ask(|reply| Action::Receipt(project, request, reply))
+            .await
     }
 
     /// Read up to 100 ordered historical events, strictly before a cursor when supplied.
     /// Dropping the future discards only the response.
+    ///
+    /// # Errors
+    /// Returns [`Error::NotFound`] if the project or run is unknown, or [`Error::Closed`] after
+    /// shutdown.
     pub async fn history(
         &self,
         project: ProjectKey,
@@ -98,13 +133,19 @@ impl Orchestrator {
         before: Option<u64>,
         limit: usize,
     ) -> Result<Vec<SessionEvent>> {
-        self.ask(|reply| Action::History(project, run, before, limit, reply)).await
+        self.ask(|reply| Action::History(project, run, before, limit, reply))
+            .await
     }
 
     /// Persist an authorized manager's availability and eligibility update.
     /// Once accepted by the actor, dropping the response does not undo it.
+    ///
+    /// # Errors
+    /// Returns [`Error::NotFound`] if the account or any listed project is unknown, or
+    /// [`Error::State`] / [`Error::Closed`] on persistence failure or shutdown.
     pub async fn account_policy(&self, alias: AccountAlias, policy: AccountPolicy) -> Result<()> {
-        self.ask(|reply| Action::AccountPolicy(alias, policy, reply)).await
+        self.ask(|reply| Action::AccountPolicy(alias, policy, reply))
+            .await
     }
 
     /// Stop accepting work and cancel active workers. Join the task returned by `open`
@@ -116,7 +157,10 @@ impl Orchestrator {
 
     async fn ask<T>(&self, action: impl FnOnce(oneshot::Sender<Result<T>>) -> Action) -> Result<T> {
         let (tx, rx) = oneshot::channel();
-        self.actions.send(action(tx)).await.map_err(|_| Error::Closed)?;
+        self.actions
+            .send(action(tx))
+            .await
+            .map_err(|_| Error::Closed)?;
         rx.await.map_err(|_| Error::Closed)?
     }
 }

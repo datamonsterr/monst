@@ -15,7 +15,7 @@ macro_rules! session_key {
     ($name:ident, $doc:literal, $validate:expr) => {
         #[doc = $doc]
         #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-        #[serde(try_from = "String", transparent)]
+        #[serde(try_from = "String")]
         pub struct $name(String);
 
         impl $name {
@@ -56,22 +56,42 @@ macro_rules! session_key {
 
 fn slug(value: &str) -> bool {
     (1..=64).contains(&value.len())
-        && value.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
+        && value
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
 }
 
 session_key!(ProjectKey, "A project slug in the local daemon.", slug);
-session_key!(TaskKey, "The local key of an approved operational task.", |value: &str| {
-    (1..=80).contains(&value.len())
-        && value.split('.').all(slug)
-});
+session_key!(
+    TaskKey,
+    "The local key of an approved operational task.",
+    |value: &str| { (1..=80).contains(&value.len()) && value.split('.').all(slug) }
+);
 session_key!(RunKey, "A durable identity for one staged session.", slug);
-session_key!(RequestKey, "An idempotency key chosen by a command client.", slug);
-session_key!(AccountAlias, "The public, sanitized identifier of a provider account.", slug);
-session_key!(CommitId, "A full hexadecimal Git object ID.", |value: &str| {
-    matches!(value.len(), 40 | 64)
-        && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-});
+session_key!(
+    RequestKey,
+    "An idempotency key chosen by a command client.",
+    slug
+);
+session_key!(
+    AccountAlias,
+    "The public, sanitized identifier of a provider account.",
+    slug
+);
+session_key!(
+    CommitId,
+    "A full hexadecimal Git object ID.",
+    |value: &str| {
+        matches!(value.len(), 40 | 64)
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    }
+);
 
 /// Ranked context selected by the spec and trace adapters for the approved revision.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -96,6 +116,8 @@ pub struct TaskContext {
     pub task: TaskKey,
     /// Stable E1 node identity of the approved task.
     pub spec_id: SpecId,
+    /// Repository-relative E1 source at the approved revision.
+    pub spec_path: PathBuf,
     /// Canonical handle at the approved revision, also used in Git trailers.
     pub handle: SpecHandle,
     /// Task title shown to operators.

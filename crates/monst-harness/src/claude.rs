@@ -30,7 +30,10 @@ impl Claude {
     /// Select the operator-configured Claude CLI executable.
     #[must_use]
     pub fn new(executable: PathBuf, deadline: Duration) -> Self {
-        Self { executable, deadline }
+        Self {
+            executable,
+            deadline,
+        }
     }
 
     async fn run(
@@ -39,10 +42,18 @@ impl Claude {
         events: mpsc::Sender<WorkerEvent>,
         stop: CancellationToken,
     ) -> Result<WorkerOutcome, HarnessError> {
+        if launch.model.is_empty() || launch.model.starts_with('-') {
+            return Err(HarnessError::Transport(format!(
+                "invalid Claude model selector {:?}",
+                launch.model
+            )));
+        }
+        if stop.is_cancelled() {
+            return Ok(WorkerOutcome::Stopped);
+        }
         tokio::select! {
             biased;
-            () = stop.cancelled() => Ok(WorkerOutcome::Stopped),
-            result = tokio::time::timeout(self.deadline, self.attempt(launch, events)) => {
+            result = tokio::time::timeout(self.deadline, self.attempt(launch, events, stop.clone())) => {
                 result.unwrap_or_else(|_| Ok(WorkerOutcome::Failed(
                     format!("Claude attempt exceeded {} seconds", self.deadline.as_secs())
                 )))
@@ -54,15 +65,28 @@ impl Claude {
         &self,
         launch: WorkerLaunch,
         events: mpsc::Sender<WorkerEvent>,
+        stop: CancellationToken,
     ) -> Result<WorkerOutcome, HarnessError> {
         let mut child = ManagedChild(
             self.command(&launch)
                 .spawn()
                 .map_err(|e| HarnessError::Transport(format!("could not start Claude: {e}")))?,
         );
-        let stdout = child.0.stdout.take().ok_or_else(|| transport("Claude stdout unavailable"))?;
-        let stderr = child.0.stderr.take().ok_or_else(|| transport("Claude stderr unavailable"))?;
-        let mut input = child.0.stdin.take().ok_or_else(|| transport("Claude stdin unavailable"))?;
+        let stdout = child
+            .0
+            .stdout
+            .take()
+            .ok_or_else(|| transport("Claude stdout unavailable"))?;
+        let stderr = child
+            .0
+            .stderr
+            .take()
+            .ok_or_else(|| transport("Claude stderr unavailable"))?;
+        let mut input = child
+            .0
+            .stdin
+            .take()
+            .ok_or_else(|| transport("Claude stdin unavailable"))?;
         let prompt = json!({"type":"user","message":{"role":"user","content":[{"type":"text","text":launch.prompt}]}});
         let input_result = input.write_all(format!("{prompt}\n").as_bytes()).await;
         drop(input);
@@ -75,6 +99,14 @@ impl Claude {
         let mut reported_init = false;
         while stdout_live || stderr_live {
             tokio::select! {
+                biased;
+                () = stop.cancelled() => {
+                    #[cfg(unix)]
+                    child.kill_group();
+                    let _ = child.0.start_kill();
+                    let _ = tokio::time::timeout(Duration::from_secs(5), child.0.wait()).await;
+                    return Ok(WorkerOutcome::Stopped);
+                }
                 line = stdout.next(), if stdout_live => {
                     let Some(line) = line else {
                         stdout_live = false;
@@ -85,10 +117,17 @@ impl Claude {
                     let (observations, outcome) = parse_frame(&frame, &launch, &mut reported_init);
                     for event in observations {
                         if events.send(event).await.is_err() {
+                            #[cfg(unix)]
+                            child.kill_group();
+                            let _ = child.0.start_kill();
+                            let _ = tokio::time::timeout(Duration::from_secs(5), child.0.wait()).await;
                             return Ok(WorkerOutcome::Stopped);
                         }
                     }
                     if let Some(outcome) = outcome {
+                        #[cfg(unix)]
+                        child.kill_group();
+                        let _ = tokio::time::timeout(Duration::from_secs(2), child.0.wait()).await;
                         return Ok(outcome);
                     }
                 }
@@ -108,8 +147,13 @@ impl Claude {
         }
         #[cfg(unix)]
         child.kill_group();
-        let status = child.0.wait().await.map_err(|e| transport(format!("Claude wait: {e}")))?;
-        let reason = last_error.or_else(|| input_result.err().map(|e| format!("Claude input: {e}")))
+        let status = child
+            .0
+            .wait()
+            .await
+            .map_err(|e| transport(format!("Claude wait: {e}")))?;
+        let reason = last_error
+            .or_else(|| input_result.err().map(|e| format!("Claude input: {e}")))
             .unwrap_or_else(|| format!("Claude exited with {status} before emitting a result"));
         Ok(rejected(reason, None))
     }
@@ -121,19 +165,44 @@ impl Claude {
             .env_clear()
             .envs(std::env::vars_os().filter(|(key, _)| {
                 key.to_str().is_some_and(|key| {
-                    matches!(key, "PATH" | "HOME" | "USER" | "LOGNAME" | "LANG" | "TERM" |
-                        "TMPDIR" | "TZ" | "SSL_CERT_FILE" | "SSL_CERT_DIR")
-                        || key.starts_with("LC_")
+                    matches!(
+                        key,
+                        "PATH"
+                            | "HOME"
+                            | "USER"
+                            | "LOGNAME"
+                            | "LANG"
+                            | "TERM"
+                            | "TMPDIR"
+                            | "TZ"
+                            | "SSL_CERT_FILE"
+                            | "SSL_CERT_DIR"
+                    ) || key.starts_with("LC_")
                 })
             }))
             .env("CLAUDE_CONFIG_DIR", &launch.account_directory)
             .args([
-                "-p", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json",
-                "--no-session-persistence", "--permission-mode", "dontAsk", "--disable-slash-commands",
-                "--setting-sources", "", "--strict-mcp-config", "--mcp-config", r#"{"mcpServers":{}}"#,
-                "--model", &launch.model,
+                "-p",
+                "--verbose",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--no-session-persistence",
+                "--permission-mode",
+                "dontAsk",
+                "--disable-slash-commands",
+                "--setting-sources",
+                "",
+                "--strict-mcp-config",
+                "--mcp-config",
+                r#"{"mcpServers":{}}"#,
+                "--model",
+                &launch.model,
             ]);
-        let enabled_tools: BTreeSet<&str> = launch.tools.iter()
+        let enabled_tools: BTreeSet<&str> = launch
+            .tools
+            .iter()
             .map(|tool| tool.split_once('(').map_or(tool.as_str(), |(name, _)| name))
             .collect();
         if enabled_tools.is_empty() {
@@ -159,9 +228,8 @@ impl Harness for Claude {
         launch: WorkerLaunch,
         events: mpsc::Sender<WorkerEvent>,
         stop: CancellationToken,
-    ) -> std::pin::Pin<
-        Box<dyn Future<Output = Result<WorkerOutcome, HarnessError>> + Send + '_>,
-    > {
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<WorkerOutcome, HarnessError>> + Send + '_>>
+    {
         Box::pin(self.run(launch, events, stop))
     }
 }
@@ -171,7 +239,10 @@ struct ManagedChild(Child);
 impl ManagedChild {
     #[cfg(unix)]
     fn kill_group(&self) {
-        use nix::{sys::signal::{Signal, killpg}, unistd::Pid};
+        use nix::{
+            sys::signal::{Signal, killpg},
+            unistd::Pid,
+        };
 
         if let Some(pid) = self.0.id().and_then(|pid| i32::try_from(pid).ok()) {
             let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
@@ -218,7 +289,9 @@ fn parse_frame(
         Some("assistant") => {
             let mut events = Vec::new();
             for item in frame["message"]["content"].as_array().into_iter().flatten() {
-                if item["type"] == "text" && let Some(text) = item["text"].as_str() {
+                if item["type"] == "text"
+                    && let Some(text) = item["text"].as_str()
+                {
                     for line in text.lines().filter(|line| !line.trim().is_empty()) {
                         events.push(parse_text(line, launch));
                     }
@@ -228,22 +301,37 @@ fn parse_frame(
         }
         Some("rate_limit_event") => {
             let info = &frame["rate_limit_info"];
-            let outcome = matches!(info["status"].as_str(), Some("rejected" | "exceeded")).then(|| {
-                WorkerOutcome::RateLimited {
-                    reason: "Claude rejected this attempt due to its account usage limit".into(),
-                    until_ms: info["resetsAt"].as_u64().map(|seconds| seconds.saturating_mul(1000)),
-                }
-            });
+            let outcome =
+                matches!(info["status"].as_str(), Some("rejected" | "exceeded")).then(|| {
+                    WorkerOutcome::RateLimited {
+                        reason: "Claude rejected this attempt due to its account usage limit"
+                            .into(),
+                        until_ms: info["resetsAt"]
+                            .as_u64()
+                            .map(|seconds| seconds.saturating_mul(1000)),
+                    }
+                });
             (vec![], outcome)
         }
         Some("result") => {
             let usage = &frame["usage"];
-            let cost = frame["total_cost_usd"].as_f64()
-                .filter(|value| value.is_finite() && *value >= 0.0).unwrap_or(0.0);
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "nonnegative rounded provider currency; conversion saturates")]
+            let cost = frame["total_cost_usd"]
+                .as_f64()
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .unwrap_or(0.0);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "nonnegative rounded provider currency; conversion saturates"
+            )]
             let cost_microusd = (cost * 1_000_000.0).round() as u64;
+            let input_tokens = usage["input_tokens"]
+                .as_u64()
+                .unwrap_or(0)
+                .saturating_add(usage["cache_creation_input_tokens"].as_u64().unwrap_or(0))
+                .saturating_add(usage["cache_read_input_tokens"].as_u64().unwrap_or(0));
             let usage = Usage {
-                input_tokens: usage["input_tokens"].as_u64().unwrap_or(0),
+                input_tokens,
                 output_tokens: usage["output_tokens"].as_u64().unwrap_or(0),
                 cost_microusd,
             };
@@ -258,8 +346,12 @@ fn parse_frame(
                 }
                 WorkerOutcome::Complete
             } else {
-                let reason = frame["errors"].as_array().and_then(|errors| errors.first())
-                    .and_then(Value::as_str).or(output).or_else(|| frame["subtype"].as_str())
+                let reason = frame["errors"]
+                    .as_array()
+                    .and_then(|errors| errors.first())
+                    .and_then(Value::as_str)
+                    .or(output)
+                    .or_else(|| frame["subtype"].as_str())
                     .unwrap_or("Claude reported an unspecified failure");
                 rejected(clean(reason, launch), None)
             };
@@ -271,11 +363,24 @@ fn parse_frame(
 
 fn parse_text(line: &str, launch: &WorkerLaunch) -> WorkerEvent {
     let line = line.trim().trim_start_matches('`');
-    match line.strip_prefix("MONST ").and_then(|raw| serde_json::from_str(raw).ok()) {
-        Some(Emission::Checkpoint { step, criteria, claim }) => {
-            WorkerEvent::Checkpoint { step: clean(&step, launch), criteria, claim }
-        }
-        Some(Emission::Decision { scope, summary, adr }) => WorkerEvent::Decision(SessionDecision {
+    match line
+        .strip_prefix("MONST ")
+        .and_then(|raw| serde_json::from_str(raw).ok())
+    {
+        Some(Emission::Checkpoint {
+            step,
+            criteria,
+            claim,
+        }) => WorkerEvent::Checkpoint {
+            step: clean(&step, launch),
+            criteria,
+            claim,
+        },
+        Some(Emission::Decision {
+            scope,
+            summary,
+            adr,
+        }) => WorkerEvent::Decision(SessionDecision {
             scope: clean(&scope, launch),
             summary: clean(&summary, launch),
             adr,
@@ -286,8 +391,25 @@ fn parse_text(line: &str, launch: &WorkerLaunch) -> WorkerEvent {
 
 fn rejected(reason: String, until_ms: Option<u64>) -> WorkerOutcome {
     let normalized = reason.to_ascii_lowercase();
-    if ["rate limit", "rate_limit_error", "usage limit", "quota exceeded", "http 429"]
-        .iter().any(|needle| normalized.contains(needle))
+    let has_429 = normalized.match_indices("429").any(|(index, _)| {
+        let before = normalized[..index].chars().next_back();
+        let after = normalized[index + 3..].chars().next();
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        !before.is_some_and(is_word) && !after.is_some_and(is_word)
+    });
+    if [
+        "rate limit",
+        "rate_limit",
+        "usage limit",
+        "quota",
+        "resource_exhausted",
+        "insufficient funds",
+        "insufficient account funds",
+        "too many requests",
+    ]
+    .iter()
+    .any(|needle| normalized.contains(needle))
+        || has_429
     {
         WorkerOutcome::RateLimited { reason, until_ms }
     } else {
@@ -307,10 +429,20 @@ fn clean(text: &str, launch: &WorkerLaunch) -> String {
     for word in text.split_whitespace() {
         let token = word.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
         let secret = hide_next
-            || ["sk-ant-", "sk-", "ghp_", "github_pat_", "xox", "eyJ", "AIza"].iter()
-                .any(|prefix| token.starts_with(prefix))
+            || [
+                "sk-ant-",
+                "sk-",
+                "ghp_",
+                "github_pat_",
+                "xox",
+                "eyJ",
+                "AIza",
+            ]
+            .iter()
+            .any(|prefix| token.starts_with(prefix))
             || token.to_ascii_lowercase().starts_with("authorization:");
-        hide_next = token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("authorization:");
+        hide_next =
+            token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("authorization:");
         if !result.is_empty() {
             result.push(' ');
         }
