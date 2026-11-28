@@ -44,6 +44,10 @@ jobs:
         run: |
           python tests/e2/check.py --monst target/debug/monst --monstd target/debug/monstd \
             --axe-script "$RUNNER_TEMP/axe.min.js" --screenshots "$RUNNER_TEMP/monst-ui/e2"
+      - name: Live work browser, keyboard and accessibility checks
+        run: |
+          python tests/e5/check.py --monstd target/debug/monstd \
+            --axe-script "$RUNNER_TEMP/axe.min.js" --screenshots "$RUNNER_TEMP/monst-ui/e5"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ui-acceptance-screenshots

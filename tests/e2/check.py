@@ -373,12 +373,15 @@ def check_browser(binary, project, revision, engine, executable, screenshots, ax
             expect(handset.get_by_role("heading", name="Check Git trailers")).to_be_visible()
             assert handset.get_by_role("searchbox").count() == 0
             assert handset.get_by_role("navigation", name="Project navigation").count() == 0
-            views = handset.get_by_role("navigation", name="Views", exact=True)
-            bounds = views.bounding_box()
-            assert bounds["y"] + bounds["height"] == 844
+            assert handset.get_by_role("navigation", name="Views", exact=True).count() == 0
+            topbar = handset.locator(".app-topbar")
+            topbar_bounds = topbar.bounding_box()
+            assert topbar_bounds["y"] == 0 and topbar_bounds["height"] <= 56
             assert handset.locator("html").evaluate("(html) => getComputedStyle(html).colorScheme") == "dark"
-            menu = views.get_by_role("button", name="Menu", exact=True)
-            assert menu.bounding_box()["height"] >= 44
+            menu = topbar.get_by_role("button", name="Menu", exact=True)
+            search_link = topbar.get_by_role("link", name="Search", exact=True)
+            assert menu.bounding_box()["height"] >= 44 and menu.bounding_box()["width"] >= 44
+            assert search_link.bounding_box()["height"] >= 44 and search_link.bounding_box()["width"] >= 44
             review_screen(handset, "spec-handset")
             menu.click()
             sheet = handset.get_by_role("dialog")
@@ -386,6 +389,7 @@ def check_browser(binary, project, revision, engine, executable, screenshots, ax
             expect(sheet.get_by_role("button", name="Close menu")).to_be_focused()
             assert sheet.bounding_box()["height"] > 700
             expect(sheet.get_by_role("link", name="All projects")).to_be_visible()
+            expect(sheet.get_by_role("link", name="Specs", exact=True)).to_be_visible()
             expect(sheet.get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
             review_screen(handset, "spec-handset-menu")
             handset.keyboard.press("Escape")
@@ -394,11 +398,12 @@ def check_browser(binary, project, revision, engine, executable, screenshots, ax
             menu.click()
             sheet.get_by_role("button", name="Close menu").click()
             expect(menu).to_be_focused()
-            views.get_by_role("link", name="Search", exact=True).click()
+            search_link.click()
             expect(handset.get_by_role("heading", name="Search specs")).to_be_visible()
-            expect(views.get_by_role("link", name="Search", exact=True)).to_have_attribute("aria-current", "page")
+            expect(search_link).to_have_attribute("aria-current", "page")
             expect(handset.get_by_role("searchbox", name="Query")).to_be_visible()
-            views.get_by_role("link", name="Specs", exact=True).click()
+            menu.click()
+            sheet.get_by_role("link", name="Specs", exact=True).click()
             handset.get_by_role("link", name="Graph", exact=True).click()
             expect(handset.get_by_role("region", name="Spec graph")).to_be_visible()
             handset.goto(url + "/links")

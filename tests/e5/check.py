@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""Exercise the E5 Monstrator UI through desktop, handset, composer, and offline flows."""
+
+import argparse
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import re
+import select
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = ROOT / "scripts/fixtures/monstrator.py"
+
+
+@contextmanager
+def child(args, **kwargs):
+    with subprocess.Popen(args, text=True, **kwargs) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+def review_screen(page, name, screenshots, axe_script):
+    if axe_script:
+        page.evaluate(axe_script)
+        violations = page.evaluate("""async () => {
+            const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+            const result = await axe.run(document, {runOnly: {type: 'tag', values: tags}});
+            return result.violations.map(({id, nodes}) => ({id, targets: nodes.map(node => node.target)}));
+        }""")
+        assert not violations, (name, violations)
+    if screenshots:
+        page.screenshot(path=screenshots / f"{name}.png", animations="disabled")
+
+
+def check_e5(monstd, browser_name, executable, screenshots, axe_script):
+    from playwright.sync_api import expect, sync_playwright
+
+    prep = subprocess.run(
+        [sys.executable, str(FIXTURE), "prepare", "--hold-seconds", "90"],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    fixture_root = Path(prep.stdout.strip())
+    try:
+        repo = fixture_root / "project"
+        sessions = fixture_root / "sessions.json"
+        args = [
+            str(monstd),
+            "--project", str(repo),
+            "--sessions", str(sessions),
+            "--listen", "127.0.0.1:0",
+        ]
+        with child(args, stderr=subprocess.PIPE) as process:
+            ready, _, _ = select.select([process.stderr], [], [], 30)
+            assert ready, "monstd did not start"
+            line = process.stderr.readline().strip()
+            assert line.startswith("Monst is ready at "), line
+            homepage = line.removeprefix("Monst is ready at ")
+
+            subprocess.run(
+                [sys.executable, str(FIXTURE), "stage", homepage],
+                check=True, timeout=20,
+            )
+            subprocess.run(
+                [sys.executable, str(FIXTURE), "wait", homepage],
+                check=True, timeout=25,
+            )
+
+            with sync_playwright() as playwright:
+                browser = getattr(playwright, browser_name).launch(executable_path=executable)
+                errors = []
+                external = []
+
+                def attach_listeners(p):
+                    p.on("pageerror", lambda err: errors.append(str(err)))
+                    p.on(
+                        "request",
+                        lambda req: external.append(req.url)
+                        if not req.url.startswith(homepage) and not req.url.startswith("ws://127.0.0.1")
+                        else None,
+                    )
+
+                page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
+                attach_listeners(page)
+
+                # 1. Start on Specs and verify collapsible left feature sidebar + icon rail
+                page.goto(f"{homepage}/projects/local/specs")
+                assert page.locator(".app-topbar").bounding_box()["height"] == 46
+                assert page.locator("html").evaluate("(el) => getComputedStyle(el).backgroundColor") == "rgb(16, 18, 17)"
+                sidebar = page.get_by_role("navigation", name="Project navigation")
+                expect(sidebar.get_by_role("link", name="Specs")).to_be_visible()
+                expect(sidebar.get_by_role("link", name="Work")).to_be_visible()
+
+                toggle = page.locator("[data-sidebar-toggle]")
+                expect(toggle).to_have_attribute("aria-expanded", "true")
+                expanded_width = sidebar.bounding_box()["width"]
+                assert expanded_width >= 220, expanded_width
+
+                toggle.click()
+                expect(toggle).to_have_attribute("aria-expanded", "false")
+                collapsed_width = sidebar.bounding_box()["width"]
+                assert collapsed_width <= 64, collapsed_width
+                expect(sidebar.get_by_role("link", name="Work")).to_be_visible()
+
+                # Navigate via icon rail directly to Live work
+                sidebar.get_by_role("link", name="Work").click()
+                expect(page).to_have_url(f"{homepage}/projects/local/work")
+                expect(toggle).to_have_attribute("aria-expanded", "false")
+                review_screen(page, "work-sidebar-collapsed", screenshots, axe_script)
+
+                # Restore sidebar via Ctrl+B
+                page.keyboard.press("Control+b")
+                expect(toggle).to_have_attribute("aria-expanded", "true")
+                assert sidebar.bounding_box()["width"] >= 220
+
+                # 2. Conversation-first Live work surface
+                assert page.locator("h1").count() == 1
+                expect(page.get_by_text("Live daemon stream connected")).to_be_visible()
+                expect(page.get_by_text("Approved commands only")).to_be_visible()
+
+                # Switch to the session-control run in the left Fleet sidebar
+                sidebar.locator(".work-thread-link", has_text="Session controls").click()
+                expect(page.locator("h1")).to_contain_text("Session controls")
+                stream = page.locator("[data-conversation-stream]")
+                expect(stream).to_contain_text("Resumed from the saved checkpoint on local-maple")
+                expect(stream).to_contain_text("Verification unavailable")
+                expect(stream).to_contain_text("Decision · Event sequence")
+                review_screen(page, "work-session", screenshots, axe_script)
+
+                # 3. Right run context & controls collapsible panel
+                inspector = page.get_by_role("complementary", name="Run context & controls")
+                expect(inspector).to_be_visible()
+                context_toggle = page.locator(".work-workbench-head [data-inspector-toggle]")
+                expect(context_toggle).to_have_attribute("aria-expanded", "true")
+                context_toggle.click()
+                expect(context_toggle).to_have_attribute("aria-expanded", "false")
+                expect(inspector).to_be_hidden()
+                context_toggle.click()
+                expect(context_toggle).to_have_attribute("aria-expanded", "true")
+                expect(inspector).to_be_visible()
+
+                # 4. Contextual bottom composer:
+                # - Enter in empty composer field must NOT submit
+                # - Freeform chat is rejected inline
+                # - Explicit /pause or button submit executes the real typed command
+                composer_input = page.locator("[data-composer-input]")
+                before_url = page.url
+                composer_input.focus()
+                composer_input.press("Enter")
+                expect(page).to_have_url(before_url)
+                feedback = page.locator("[data-composer-feedback]")
+                expect(feedback).to_be_visible()
+
+                composer_input.fill("please refactor everything")
+                composer_input.press("Enter")
+                expect(feedback).to_be_visible()
+                expect(feedback).to_contain_text("Freeform worker chat is not supported in E5")
+
+                composer_input.fill("/")
+                slash_menu = page.locator("[data-composer-menu]")
+                expect(slash_menu).to_be_visible()
+                expect(slash_menu).to_contain_text("/pause")
+                composer_input.fill("/pause")
+                composer_input.press("Enter")
+                expect(page).to_have_url(re.compile(r"/projects/local/work\?inspect="))
+                expect(page.locator("[data-active-run-state]")).to_contain_text("Pause")
+
+                # Clicking primary submit button with empty input executes selected command (/resume)
+                expect(composer_input).to_have_value("")
+                page.locator("[data-composer-submit]").click()
+                expect(page.locator("[data-active-run-state]")).to_contain_text(re.compile(r"Starting|Running|Queued"))
+
+                # 5. List and Graph views remain intact
+                views = page.get_by_role("navigation", name="Work view")
+                views.get_by_role("link", name="List", exact=True).click()
+                expect(page).to_have_url(re.compile(r"view=list"))
+                expect(page.locator(".work-list")).to_be_visible()
+
+                views.get_by_role("link", name="Graph", exact=True).click()
+                expect(page).to_have_url(re.compile(r"view=graph"))
+                expect(page.locator(".work-graph-canvas")).to_be_visible()
+                review_screen(page, "work-graph", screenshots, axe_script)
+
+                # 6. Sessions & Accounts routes via sidebar
+                sidebar.get_by_role("link", name="Sessions", exact=True).click()
+                expect(page.get_by_role("heading", name="Sessions", exact=True)).to_be_visible()
+                sidebar.get_by_role("link", name="Accounts", exact=True).click()
+                expect(page.get_by_role("heading", name="Eligible provider accounts")).to_be_visible()
+
+                # 7. Handset (390x844): compact top bar (Menu + Search), left modal drawer, accessible disclosure
+                handset = browser.new_page(
+                    viewport={"width": 390, "height": 844}, has_touch=True, color_scheme="light",
+                )
+                attach_listeners(handset)
+                handset.goto(f"{homepage}/projects/local/work")
+                expect(handset.locator("[data-conversation-stream]")).to_be_visible()
+                expect(handset.locator("[data-work-composer]")).to_be_visible()
+                assert handset.get_by_role("navigation", name="Views", exact=True).count() == 0
+                assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+                topbar = handset.locator(".app-topbar")
+                assert topbar.bounding_box()["y"] == 0 and topbar.bounding_box()["height"] <= 56
+                menu_btn = topbar.get_by_role("button", name="Menu", exact=True)
+                search_link = topbar.get_by_role("link", name="Search", exact=True)
+                assert menu_btn.bounding_box()["height"] >= 44 and menu_btn.bounding_box()["width"] >= 44
+                assert search_link.bounding_box()["height"] >= 44 and search_link.bounding_box()["width"] >= 44
+
+                disclosure = handset.locator("[data-inspector-disclosure]")
+                expect(disclosure).not_to_have_attribute("open", "")
+                summary = disclosure.locator("summary")
+                assert summary.bounding_box()["height"] >= 44
+                summary.click()
+                expect(disclosure).to_have_attribute("open", "")
+                review_screen(handset, "work-handset", screenshots, axe_script)
+
+                menu_btn.click()
+                drawer = handset.get_by_role("dialog")
+                expect(drawer).to_be_visible()
+                expect(drawer.get_by_role("button", name="Close menu")).to_be_focused()
+                assert drawer.bounding_box()["height"] > 700
+                expect(drawer.get_by_role("link", name="Work", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Specs", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Sessions", exact=True)).to_be_visible()
+                expect(drawer.get_by_role("link", name="Accounts", exact=True)).to_be_visible()
+                review_screen(handset, "work-handset-drawer", screenshots, axe_script)
+                handset.keyboard.press("Escape")
+                expect(drawer).to_have_count(0)
+                expect(menu_btn).to_be_focused()
+
+                # 8. Reconnect gating: keep controls disabled until authoritative snapshot arrives
+                ws_page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
+                attach_listeners(ws_page)
+                ws_connections = []
+                last_snapshot_frame = []
+
+                def handle_ws(ws):
+                    idx = len(ws_connections)
+                    ws_connections.append(ws)
+                    if idx == 0:
+                        server = ws.connect_to_server()
+                        def on_server_msg(msg):
+                            if isinstance(msg, str) and '"type":"snapshot"' in msg:
+                                last_snapshot_frame.append(msg)
+                            ws.send(msg)
+                        server.on_message(on_server_msg)
+                        ws.on_message(lambda msg: server.send(msg))
+
+                ws_page.route_web_socket("**/api/projects/local/sessions/events", handle_ws)
+                ws_page.goto(f"{homepage}/projects/local/work")
+                expect(ws_page.locator("[data-stream-label]")).to_have_text("Live daemon stream connected")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_enabled()
+                assert ws_connections and last_snapshot_frame
+                ws_connections[0].close()
+                expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
+                # Wait for reconnect open (idx == 1) without snapshot: controls stay disabled
+                ws_page.wait_for_timeout(800)
+                assert len(ws_connections) >= 2
+                expect(ws_page.locator("[data-stream-label]")).to_contain_text("Reconnecting")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
+                # Deliver authoritative snapshot -> controls re-enable
+                ws_connections[-1].send(last_snapshot_frame[-1])
+                expect(ws_page.locator("[data-stream-label]")).to_have_text("Live daemon stream connected")
+                expect(ws_page.locator("[data-composer-submit]")).to_be_enabled()
+                ws_page.close()
+
+                # 9. Offline / disconnected shell consistency
+                page.goto(f"{homepage}/projects/local/work")
+                expect(page.get_by_text("Live daemon stream connected")).to_be_visible()
+                process.terminate()
+                process.wait(timeout=10)
+                expect(page.locator("[data-stream-label]")).to_contain_text("Daemon disconnected")
+                expect(page.locator("[data-connection-label]").first).to_have_text("Daemon unavailable")
+                expect(page.locator("#project-menu [data-connection-label]")).to_have_text("Daemon unavailable")
+                expect(page.locator("[data-composer-offline]")).to_be_visible()
+                expect(page.locator("[data-composer-submit]")).to_be_disabled()
+                review_screen(page, "work-offline", screenshots, axe_script)
+
+                assert not errors and not external, (errors, external)
+                browser.close()
+    finally:
+        shutil.rmtree(fixture_root, ignore_errors=True)
+
+    print(f"Playwright {browser_name}: E5 collapsible sidebar, conversation-first workbench, composer contract, handset drawer/disclosure, and offline shell passed", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--monstd", type=Path, required=True)
+    parser.add_argument("--browser", choices=("chromium", "webkit", "firefox"), default="chromium")
+    parser.add_argument("--browser-executable", type=Path)
+    parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--axe-script", type=Path)
+    args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
+    axe_script = args.axe_script.read_text(encoding="utf-8") if args.axe_script else None
+    check_e5(args.monstd.resolve(), args.browser, args.browser_executable, args.screenshots, axe_script)
+
+
+if __name__ == "__main__":
+    main()
