@@ -44,6 +44,27 @@ def review_screen(page, name, screenshots, axe_script):
         page.screenshot(path=screenshots / f"{name}.png", animations="disabled")
 
 
+def assert_no_horizontal_overflow(page, label):
+    metrics = page.evaluate("""() => ({
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        overflow: Array.from(document.querySelectorAll("main *"))
+            .filter((el) => {
+                const box = el.getBoundingClientRect();
+                return box.width > 0 && Math.max(box.right, box.left + el.scrollWidth) > window.innerWidth + 1;
+            })
+            .slice(0, 12)
+            .map((el) => ({
+                tag: el.tagName.toLowerCase(),
+                className: el.className,
+                offsetWidth: el.offsetWidth,
+                scrollWidth: el.scrollWidth,
+                right: Math.round(el.getBoundingClientRect().right * 100) / 100,
+            })),
+    })""")
+    assert metrics["scrollWidth"] == metrics["innerWidth"] and not metrics["overflow"], (label, metrics)
+
+
 def check_handset(handset, homepage, screenshots, axe_script):
     from playwright.sync_api import expect
 
@@ -54,7 +75,7 @@ def check_handset(handset, homepage, screenshots, axe_script):
     expect(views).to_be_visible()
     expect(handset.locator(".app-topbar")).to_be_hidden()
     assert handset.get_by_role("navigation", name="Project navigation").count() == 0
-    assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert_no_horizontal_overflow(handset, "390px initial work view")
 
     nav_bounds = views.bounding_box()
     assert nav_bounds["y"] + nav_bounds["height"] == 844 and nav_bounds["height"] <= 60
@@ -146,10 +167,35 @@ def check_handset(handset, homepage, screenshots, axe_script):
     expect(drawer).to_have_count(0)
 
     handset.set_viewport_size({"width": 320, "height": 640})
-    assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+    assert_no_horizontal_overflow(handset, "320px canceled session controls")
     for target in (menu, *views.get_by_role("link").all()):
         bounds = target.bounding_box()
         assert bounds["width"] >= 44 and bounds["x"] + bounds["width"] <= 320, bounds
+
+    fallback_font = handset.add_style_tag(content=':root { --font-body: "DejaVu Sans", sans-serif; }')
+    try:
+        assert_no_horizontal_overflow(handset, "320px wide fallback font")
+        select = handset.locator("[data-composer-select]")
+        select.evaluate("""(menu) => {
+            menu.add(new Option(
+                "/start consolidate-remote-worker-checkpoints — Start consolidate-remote-worker-checkpoints",
+                "probe:consolidate-remote-worker-checkpoints"
+            ));
+        }""")
+        try:
+            assert_no_horizontal_overflow(handset, "320px wide fallback font and long composer command")
+            assert handset.locator(".workspace-main").evaluate(
+                "(main) => getComputedStyle(main).overflowX"
+            ) == "visible"
+            for target in (menu, *views.get_by_role("link").all()):
+                bounds = target.bounding_box()
+                assert bounds["width"] >= 44 and bounds["x"] + bounds["width"] <= 320, bounds
+        finally:
+            select.evaluate(
+                '(menu) => menu.querySelector(\'option[value="probe:consolidate-remote-worker-checkpoints"]\')?.remove()'
+            )
+    finally:
+        fallback_font.evaluate("(element) => element.remove()")
 
 
 def check_handset_drawer_scroll(handset, monstd, repo, fixture_root, sessions):
