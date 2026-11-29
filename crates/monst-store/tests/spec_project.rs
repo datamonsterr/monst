@@ -90,6 +90,17 @@ A sentence about `## E1.TS7.T93`.
         crlf.iter().map(|node| &node.id).collect::<Vec<_>>(),
         actual.iter().map(|node| &node.id).collect::<Vec<_>>()
     );
+    let with_body_link_def = TECH.replace(
+        "Task background.",
+        "Task background with [reference][ref].\n\n[ref]: https://example.com",
+    );
+    let parsed_link_def = parser(&with_body_link_def);
+    assert_eq!(parsed_link_def.len(), baseline.len());
+    assert!(
+        parsed_link_def[1]
+            .body
+            .contains("[ref]: https://example.com")
+    );
 }
 
 #[test]
@@ -103,6 +114,22 @@ fn reports_malformed_metadata_and_hierarchy_in_source() {
         ),
         (TECH.replacen("**ID**", "**Identity**", 1), "E1.TS7.T3"),
         (TECH.replacen("**ID**", "> **ID**", 1), "E1.TS7.T3"),
+        (
+            TECH.replacen("**ID**", "[ref]: https://example.com\n\n**ID**", 1),
+            "E1.TS7.T3",
+        ),
+        (
+            TECH.replacen("**ID**", "[ref]: https://example.com\n**ID**", 1),
+            "E1.TS7.T3",
+        ),
+        (
+            TECH.replacen(
+                "**ID** `01M8HGQKDHX8GKSM0EJ9ECAYWN`",
+                "[ref]: https://example.com\n\n**ID** `01M8HGQKDHX8GKSM0EJ9ECAYWN`",
+                1,
+            ),
+            "E1.TS7.T3.AC4",
+        ),
         (
             TECH.replacen(CRITERION_ID, "invalid", 1),
             "E1.TS7.T3.AC4 id",
@@ -268,4 +295,108 @@ async fn concurrent_creation_cannot_overwrite_a_committed_source() {
     assert!(matches!(conflict, Err(StoreError::Create(_))));
     assert_eq!(first.show("E1.TS7.T8").await.unwrap().node, created);
     assert_eq!(second.list().await.unwrap().len(), 7);
+}
+
+#[tokio::test]
+async fn create_diagnoses_open_fence_extending_to_eof_and_preserves_markdown() {
+    let dir = fixture();
+    let tech_path = dir.path().join(TECH_PATH);
+    let with_open_fence = format!("{TECH}\n\n```rust\nlet unclosed = true;");
+    fs::write(&tech_path, &with_open_fence).unwrap();
+    let project = SpecProject::open(dir.path()).await.unwrap();
+    let before = project.list().await.unwrap();
+    assert_eq!(before.len(), 6);
+
+    let task_error = project
+        .create(NewSpec {
+            kind: SpecKind::Task,
+            handle: "E1.TS7.T99".parse().unwrap(),
+            title: "Task after open fence".into(),
+            parent: None,
+            body: "Body".into(),
+        })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        task_error.contains(TECH_PATH) && task_error.contains("unclosed fenced code block"),
+        "{task_error}"
+    );
+    assert_eq!(fs::read_to_string(&tech_path).unwrap(), with_open_fence);
+
+    let criterion_error = project
+        .create(NewSpec {
+            kind: SpecKind::Criterion,
+            handle: "E1.TS7.T12.AC1".parse().unwrap(),
+            title: "Criterion after open fence".into(),
+            parent: None,
+            body: "Body".into(),
+        })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        criterion_error.contains(TECH_PATH)
+            && criterion_error.contains("unclosed fenced code block"),
+        "{criterion_error}"
+    );
+    assert_eq!(fs::read_to_string(&tech_path).unwrap(), with_open_fence);
+}
+
+#[tokio::test]
+async fn publish_failure_after_save_reports_recovery_keeps_db_and_refreshes_draft() {
+    let dir = fixture();
+    let project = SpecProject::open(dir.path()).await.unwrap();
+    let committed_before = project.list().await.unwrap();
+    let db_path = dir.path().join(".monst/spec.sqlite");
+
+    let url = format!("sqlite://{}", db_path.display());
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER reject_task_publish BEFORE INSERT ON spec_nodes
+         WHEN new.handle = 'E1.TS7.T99'
+         BEGIN SELECT RAISE(ABORT, 'forced publish failure'); END;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let error = project
+        .create(NewSpec {
+            kind: SpecKind::Task,
+            handle: "E1.TS7.T99".parse().unwrap(),
+            title: "Saved before publish error".into(),
+            parent: None,
+            body: "Recoverable draft body".into(),
+        })
+        .await
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("saved")
+            && message.contains("E1.TS7.T99")
+            && message.contains(TECH_PATH)
+            && message.contains("refresh"),
+        "{message}"
+    );
+
+    let committed_store = SqliteSpecStore::open(&db_path).await.unwrap();
+    assert_eq!(committed_store.list().await.unwrap(), committed_before);
+
+    sqlx::raw_sql("DROP TRIGGER reject_task_publish;")
+        .execute(&pool)
+        .await
+        .unwrap();
+    drop(pool);
+
+    let recovered = SpecProject::open(dir.path()).await.unwrap();
+    recovered.refresh().await.unwrap();
+    let detail = recovered.show("E1.TS7.T99").await.unwrap();
+    assert_eq!(detail.node.title, "Saved before publish error");
+    assert_eq!(detail.node.body, "Recoverable draft body");
+    assert!(
+        message.contains(detail.node.id.as_str()),
+        "error should include saved ULID {}: {message}",
+        detail.node.id
+    );
 }

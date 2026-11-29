@@ -28,23 +28,33 @@ class ReviewImages(unittest.TestCase):
     def commit(self):
         self.git("add", ".")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "evidence")
+        return self.git("rev-parse", "HEAD")
 
     def test_only_changed_tracked_screenshot_evidence_is_attached(self):
         folder = self.project / "docs" / "screenshots" / "e2"
         folder.mkdir(parents=True)
-        (folder / "viewer.png").write_bytes(b"\x89PNG\r\n\x1a\ncontent")
+        screenshot = b"\x89PNG\r\n\x1a\nreviewed content"
+        (folder / "viewer.png").write_bytes(screenshot)
         (self.project / "unrelated.png").write_bytes(b"\x89PNG\r\n\x1a\ncontent")
-        self.commit()
+        head = self.commit()
+        self.git("switch", "--quiet", "--detach", self.base)
+        folder.mkdir(parents=True)
+        (folder / "viewer.png").write_bytes(b"\x89PNG\r\n\x1a\nworktree content")
         (folder / "untracked.png").write_bytes(b"\x89PNG\r\n\x1a\ncontent")
-        self.assertEqual(review.changed_screenshots(self.project, self.base), [Path("docs/screenshots/e2/viewer.png")])
+        self.assertEqual(
+            list(review.changed_screenshots(self.project, self.base, head)),
+            [("docs/screenshots/e2/viewer.png", screenshot)],
+        )
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
 
     def test_symlink_cannot_select_a_file_outside_the_evidence_directory(self):
         folder = self.project / "docs" / "screenshots" / "e2"
         folder.mkdir(parents=True)
         (folder / "linked.png").symlink_to("/etc/passwd")
-        self.commit()
+        head = self.commit()
+        self.git("switch", "--quiet", "--detach", self.base)
         with self.assertRaisesRegex(ValueError, "regular PNG"):
-            review.changed_screenshots(self.project, self.base)
+            list(review.changed_screenshots(self.project, self.base, head))
 
 
 if __name__ == "__main__":

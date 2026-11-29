@@ -8,7 +8,7 @@ use monst_domain::spec::SpecGraph;
 use monst_proto::spec::{NewSpec, SpecDetail, SpecId, SpecKind, SpecNode, SpecStatus};
 use tempfile::NamedTempFile;
 
-use crate::markdown::{authored_body, read_document};
+use crate::markdown::{authored_body, ends_with_open_fence, read_document};
 use crate::{SqliteSpecStore, StoreError, io_error, parse_documents, source_error};
 
 const LOCAL_DATABASE: &str = ".monst/spec.sqlite";
@@ -163,7 +163,14 @@ impl SpecProject {
             Ok::<_, StoreError>((lock, node, graph))
         })
         .await??;
-        self.store.replace(&graph).await?;
+        if let Err(error) = self.store.replace(&graph).await {
+            return Err(StoreError::PublishAfterSave {
+                handle: node.handle,
+                id: node.id,
+                path: node.path,
+                source: Box::new(error),
+            });
+        }
         drop(lock);
         Ok(node)
     }
@@ -423,10 +430,10 @@ fn extend_document(
     parent: &SpecNode,
 ) -> Result<String, StoreError> {
     let text = std::str::from_utf8(bytes).map_err(|error| source_error(path, error.to_string()))?;
+    let document = read_document(path, bytes)?;
     let (depth, offset) = if draft.kind == SpecKind::Task {
         ("##", text.len())
     } else {
-        let document = read_document(path, bytes)?;
         let offset = document
             .task_ends
             .get(&parent.id)
@@ -434,6 +441,15 @@ fn extend_document(
             .ok_or_else(|| create_error(draft, "could not locate the parent task heading"))?;
         ("###", offset)
     };
+    if ends_with_open_fence(&text[document.body_offset..offset]) {
+        return Err(create_error(
+            draft,
+            format_args!(
+                "{} ends with an unclosed fenced code block; close the fence before appending",
+                path.display()
+            ),
+        ));
+    }
     let mut block = format!(
         "\n\n{depth} {} {}\n\n**ID** `{id}`\n",
         draft.handle,

@@ -1,6 +1,6 @@
 """Verify Git ignore rules and tracked index hygiene via real Git CLI seams."""
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import unittest
@@ -35,8 +35,13 @@ class GitIgnoreHygieneTests(unittest.TestCase):
             ".env",
             ".env.local",
             ".env.production.local",
+            "apps/web/.env.local",
             "spec.sqlite",
+            "indexes/project.sqlite",
+            "indexes/project.sqlite3-journal",
             "monst.db",
+            "project.db-wal",
+            "tests/fixtures/reference.sqlite-shm",
             "default_12345.profraw",
             "coverage.profdata",
             "lcov.info",
@@ -67,12 +72,15 @@ class GitIgnoreHygieneTests(unittest.TestCase):
             ".sqlx/query-1c42a9223e8a743c2d2492e834041c0bed6e614d3fadbf841ba958cb7a3770d4.json",
             ".sqlx/query-next.json",
             "crates/monst-store/tests/fixtures/epic.md",
+            "crates/monst-store/tests/fixtures/reference.sqlite",
+            "tests/fixtures/example/nested.db",
             "tests/fixtures/sample.json",
             "tests/ci/test_codex_review_inputs.py",
             "fuzz/seeds/spec_parser/valid-epic.md",
             "docs/screenshots/e2/viewer.png",
             "docs/screenshots/e2/handset.png",
             ".env.example",
+            "apps/web/.env.example",
             ".claude/skills/statechart/scripts/test/corpus/Login/ChartRun.out",
         ]
         ignored = self.git_check_ignore(*must_preserve)
@@ -85,12 +93,20 @@ class GitIgnoreHygieneTests(unittest.TestCase):
         ).decode("utf-8").split("\0")
         disallowed = re.compile(
             r"(^|/)(target|dist|node_modules|playwright-report|test-results|\.playwright-mcp|"
-            r"\.monst|\.env($|\.(?!example$))|.*\.sqlite(|-wal|-shm)|.*\.db|"
+            r"\.monst|\.env($|\.(?!example$))|"
             r".*\.profraw|.*\.profdata|.*\.pem|.*\.key|.*\.p12|lcov\.info)(/|$)"
             r"|^fuzz/(artifacts|corpus|coverage|target)(/|$)",
             re.IGNORECASE,
         )
-        flagged = [path for path in tracked if path and disallowed.search(path)]
+        database = re.compile(r"\.(?:sqlite3?|db)(?P<sidecar>-wal|-shm|-journal)?$", re.IGNORECASE)
+        flagged = []
+        for path in tracked:
+            match = database.search(path)
+            is_generated_database = match and (
+                match.group("sidecar") or "fixtures" not in PurePosixPath(path).parts
+            )
+            if disallowed.search(path) or is_generated_database:
+                flagged.append(path)
         self.assertEqual(flagged, [], f"Disallowed tracked artifact paths found: {flagged}")
 
 
