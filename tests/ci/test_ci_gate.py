@@ -49,6 +49,19 @@ class CiGateEntryPointTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
             self.assertIn("called strict OpenSpec validation", res.stdout)
 
+    def test_workspace_and_stable_fuzz_compile_share_the_cargo_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cargo = Path(tmp) / "cargo"
+            cargo.write_text('#!/usr/bin/env bash\nprintf "cargo %s\\n" "$*"\n', encoding="utf-8")
+            cargo.chmod(cargo.stat().st_mode | stat.S_IXUSR)
+            target = str(Path(tmp) / "shared target")
+            res = self.run_gate("build", env_overrides={
+                "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}", "CARGO_TARGET_DIR": target,
+            })
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("cargo build --locked --workspace", res.stdout)
+            self.assertIn(f"cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir {target}", res.stdout)
+
     def test_browser_lane_skips_honestly_when_absent_and_runs_when_present(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing_script = str(Path(tmp) / "missing-browser-gate.sh")
