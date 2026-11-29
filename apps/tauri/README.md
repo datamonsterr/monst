@@ -63,10 +63,12 @@ The native app accepts `monst://remote/projects/<project>/<session|run|review>/<
 | Surface | Desktop | Handset | What to review |
 | --- | --- | --- | --- |
 | E2 spec browser on PR #2 | [Spec graph, 1440 × 900](../../docs/screenshots/e2/spec-graph.png) | [Spec detail, 390 × 844](../../docs/screenshots/e2/spec-handset.png) | Static trace and the accessible spec hierarchy in the E2 build. `E2.TS3.T1.AC1`, `E2.TS3.T2.AC1` |
-| E5 local workbench | [Session activity, 1440 × 1000](../../docs/screenshots/e5/work-session.png) · [Work graph](../../docs/screenshots/e5/work-graph.png) · [Collapsed rail](../../docs/screenshots/e5/work-sidebar-collapsed.png) | [Feature navigation, 390 × 844](../../docs/screenshots/e5/work-handset-drawer.png) | Checkpoint and worker activity, the approved-command composer, and a left drawer for features. `E5.TS3.T1.AC1`, `E5.TS3.T1.AC2` |
+| E5 local workbench | [Session activity, 1440 × 1000](../../docs/screenshots/e5/work-session.png) · [Work graph](../../docs/screenshots/e5/work-graph.png) · [Collapsed rail](../../docs/screenshots/e5/work-sidebar-collapsed.png) | [Session and bottom bar, 390 × 844](../../docs/screenshots/e5/work-handset.png) · [Project-grouped drawer](../../docs/screenshots/e5/work-handset-drawer.png) | Checkpoint and worker activity, the approved-command composer, direct handset destinations, and a scrolling session drawer. `E5.TS3.T1.AC1`, `E5.TS3.T1.AC2` |
 | E8 paired client | [Activity and context, 1280 × 850](../../docs/screenshots/e8/run-detail-1280.png) · [Collapsed rail](../../docs/screenshots/e8/sidebar-collapsed-1280.png) | [Live work and bottom bar, 390 × 850](../../docs/screenshots/e8/work-390.png) · [Menu and grouped sessions](../../docs/screenshots/e8/handset-sheet-390.png) · [Session activity](../../docs/screenshots/e8/run-detail-390.png) · [Review composer](../../docs/screenshots/e8/review-composer-390.png) · [Offline snapshot](../../docs/screenshots/e8/offline-390.png) | Paired work with optional context, direct handset destinations, and controls scoped to the selected daemon. `E8.TS3.T1.AC1`, `E8.TS3.T1.AC3` |
 
 E5 captures use a temporary Git project and a fixture worker. E8 screenshots use
 the browser's synthetic paired project. The separate [runtime integration
 test](../../crates/monst-daemon/tests/remote_bridge.rs) exercises the actual
 iroh path, authorized commands, and restart recovery.
+
+Compare the desktop project rail and thread inspector with the pinned T3 Code screenshot. Monst adds spec and worker graphs to the workspace and moves handset navigation to the bottom bar. [T3 Code design reference](https://github.com/pingdotgg/t3code/blob/66c4b889e26b103b825469669bb61c2f08e264e3/apps/marketing/src/assets/app-desktop.webp)
