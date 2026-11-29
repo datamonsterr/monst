@@ -78,15 +78,19 @@ async fn serve(
         .await
         .context("bind the local viewer")?;
     let address = listener.local_addr()?;
+    let mut session_navigation = None;
     let runtime = if let Some(path) = sessions {
         let runtime = SessionRuntime::open(path).await?;
         let access = SessionAccess::read(project_data.id.parse()?);
         project_data.work_available = runtime.snapshot(&access).await.is_ok();
+        if project_data.work_available {
+            session_navigation = Some((runtime.clone(), access));
+        }
         Some(runtime)
     } else {
         None
     };
-    let mut router = spec_viewer::router(project, trace, project_data);
+    let mut router = spec_viewer::router(project, trace, project_data, session_navigation);
     if let Some(runtime) = &runtime {
         router = router.merge(runtime.router(address)?);
     }

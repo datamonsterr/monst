@@ -44,6 +44,168 @@ def review_screen(page, name, screenshots, axe_script):
         page.screenshot(path=screenshots / f"{name}.png", animations="disabled")
 
 
+def check_handset(handset, homepage, screenshots, axe_script):
+    from playwright.sync_api import expect
+
+    project = f"{homepage}/projects/local"
+    handset.goto(f"{project}/work")
+    expect(handset.locator("[data-conversation-stream]")).to_be_visible()
+    views = handset.get_by_role("navigation", name="Views", exact=True)
+    expect(views).to_be_visible()
+    expect(handset.locator(".app-topbar")).to_be_hidden()
+    assert handset.get_by_role("navigation", name="Project navigation").count() == 0
+    assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+    nav_bounds = views.bounding_box()
+    assert nav_bounds["y"] + nav_bounds["height"] == 844 and nav_bounds["height"] <= 60
+    assert views.evaluate("(nav) => getComputedStyle(nav).backgroundColor") == "rgb(24, 27, 25)"
+    destinations = {
+        "Specs": ("specs", "Specs"),
+        "Accounts": ("settings/accounts", "Eligible provider accounts"),
+        "Search": ("search", "Search specs"),
+        "Sessions": ("sessions", "Sessions"),
+        "Work": ("work", None),
+    }
+    menu = views.get_by_role("button", name="Menu", exact=True)
+    assert views.get_by_role("link").count() == len(destinations)
+    for target in [menu, *(views.get_by_role("link", name=name, exact=True) for name in destinations)]:
+        bounds = target.bounding_box()
+        assert bounds["height"] >= 44 and bounds["width"] >= 44, bounds
+        assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= 390, bounds
+
+    for name, (route, heading) in destinations.items():
+        link = views.get_by_role("link", name=name, exact=True)
+        link.tap()
+        expect(handset).to_have_url(f"{project}/{route}")
+        expect(link).to_have_attribute("aria-current", "page")
+        expect(views.get_by_role("link")).to_have_count(len(destinations))
+        expect(views.locator('[aria-current="page"]')).to_have_count(1)
+        if heading:
+            expect(handset.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+        if name in ("Specs", "Search"):
+            menu.tap()
+            drawer = handset.get_by_role("dialog")
+            expect(drawer.get_by_text("Session controls", exact=True)).to_be_visible()
+            drawer.get_by_role("button", name="Close menu").click()
+            expect(menu).to_be_focused()
+
+    composer = handset.locator("[data-composer-input]")
+    composer.scroll_into_view_if_needed()
+    composer.tap()
+    expect(composer).to_be_focused()
+    composer.blur()
+    review_screen(handset, "work-handset", screenshots, axe_script)
+
+    disclosure = handset.locator("[data-inspector-disclosure]")
+    expect(disclosure).not_to_have_attribute("open", "")
+    summary = disclosure.locator("summary")
+    assert summary.bounding_box()["height"] >= 44
+    summary.tap()
+    expect(disclosure).to_have_attribute("open", "")
+    summary.tap()
+    handset.evaluate("window.scrollTo(0, 0)")
+
+    menu.focus()
+    handset.keyboard.press("Enter")
+    drawer = handset.get_by_role("dialog")
+    expect(drawer).to_be_visible()
+    close = drawer.get_by_role("button", name="Close menu")
+    expect(close).to_be_focused()
+    assert drawer.bounding_box()["height"] >= 0.85 * 844
+    expect(drawer.get_by_role("link", name="All projects")).to_be_visible()
+    project_group = drawer.get_by_role("group", name="Monst", exact=True)
+    group_toggle = project_group.locator("summary")
+    assert group_toggle.bounding_box()["height"] >= 44
+    run = project_group.get_by_role("link", name=re.compile("Session controls"))
+    expect(run).to_be_visible()
+    assert run.bounding_box()["height"] >= 44
+    group_toggle.tap()
+    expect(run).to_be_hidden()
+    close.focus()
+    handset.keyboard.press("Shift+Tab")
+    expect(group_toggle).to_be_focused()
+    handset.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    group_toggle.tap()
+    expect(run).to_be_visible()
+    review_screen(handset, "work-handset-drawer", screenshots, axe_script)
+
+    close.focus()
+    for key in ("Shift+Tab", "Tab"):
+        handset.keyboard.press(key)
+        assert drawer.evaluate("(dialog) => dialog.contains(document.activeElement)")
+    handset.keyboard.press("Escape")
+    expect(drawer).to_have_count(0)
+    expect(menu).to_be_focused()
+    expect(menu).to_have_attribute("aria-expanded", "false")
+
+    menu.tap()
+    run.tap()
+    expect(handset).to_have_url(re.compile(r"/projects/local/work\?inspect="))
+    expect(handset.get_by_role("heading", name="Session controls", exact=True)).to_be_visible()
+    expect(drawer).to_have_count(0)
+
+    handset.set_viewport_size({"width": 320, "height": 640})
+    assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
+    for target in (menu, *views.get_by_role("link").all()):
+        bounds = target.bounding_box()
+        assert bounds["width"] >= 44 and bounds["x"] + bounds["width"] <= 320, bounds
+
+
+def check_handset_drawer_scroll(handset, monstd, repo, fixture_root, sessions):
+    from playwright.sync_api import expect
+
+    config = json.loads(sessions.read_text())
+    config["orchestrator"]["state_directory"] = str(fixture_root / "drawer-state")
+    config["orchestrator"]["worktree_directory"] = str(fixture_root / "drawer-worktrees")
+    drawer_config = fixture_root / "drawer-sessions.json"
+    drawer_config.write_text(json.dumps(config))
+    drawer_config.chmod(0o600)
+    with child([
+        str(monstd), "--project", str(repo), "--sessions", str(drawer_config), "--listen", "127.0.0.1:0",
+    ], stderr=subprocess.PIPE) as process:
+        ready, _, _ = select.select([process.stderr], [], [], 30)
+        assert ready, "long drawer fixture did not start"
+        line = process.stderr.readline().strip()
+        assert line.startswith("Monst is ready at "), line
+        homepage = line.removeprefix("Monst is ready at ")
+        commands = f"{homepage}/api/projects/local/sessions/commands"
+        runs = []
+        # This task waits for a dependency, so it can be staged and canceled without a worker.
+        for index in range(18):
+            started = handset.request.post(commands, data={
+                "request_id": f"drawer-start-{index}",
+                "command": {"type": "start", "task": "checkpoint-handoff"},
+            })
+            assert started.ok, started.text()
+            runs.append(started.json()["run"])
+            canceled = handset.request.post(commands, data={
+                "request_id": f"drawer-cancel-{index}",
+                "command": {"type": "cancel", "run": runs[-1]},
+            })
+            assert canceled.ok, canceled.text()
+        assert len(set(runs)) == 18
+
+        handset.set_viewport_size({"width": 390, "height": 844})
+        handset.goto(f"{homepage}/projects/local/work")
+        handset.get_by_role("button", name="Menu", exact=True).tap()
+        drawer = handset.get_by_role("dialog")
+        close = drawer.get_by_role("button", name="Close menu")
+        expect(close).to_be_visible()
+        project_group = drawer.get_by_role("group", name="Monst", exact=True)
+        expect(project_group.get_by_role("link")).to_have_count(len(runs))
+        last = project_group.get_by_role("link").last
+        expect(last).not_to_be_in_viewport()
+        last.scroll_into_view_if_needed()
+        expect(last).to_be_in_viewport()
+        expect(close).to_be_in_viewport()
+        assert drawer.locator(".project-menu-body").evaluate("(body) => body.scrollTop > 0")
+        last_url = last.get_attribute("href")
+        last.tap()
+        expect(handset).to_have_url(homepage + last_url)
+        expect(handset.get_by_role("heading", name="Checkpoint handoff", exact=True)).to_be_visible()
+
+
 def check_e5(monstd, browser_name, executable, screenshots, axe_script):
     from playwright.sync_api import expect, sync_playwright
 
@@ -245,45 +407,17 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 sidebar.get_by_role("link", name="Accounts", exact=True).click()
                 expect(page.get_by_role("heading", name="Eligible provider accounts")).to_be_visible()
 
-                # 7. Handset (390x844): compact top bar (Menu + Search), left modal drawer, accessible disclosure
+                # 7. Handset views, accessible project drawer, and composer
                 handset = browser.new_page(
                     viewport={"width": 390, "height": 844}, has_touch=True, color_scheme="light",
                 )
                 attach_listeners(handset)
-                handset.goto(f"{homepage}/projects/local/work")
-                expect(handset.locator("[data-conversation-stream]")).to_be_visible()
-                expect(handset.locator("[data-work-composer]")).to_be_visible()
-                assert handset.get_by_role("navigation", name="Views", exact=True).count() == 0
-                assert handset.evaluate("document.documentElement.scrollWidth === innerWidth")
-
-                topbar = handset.locator(".app-topbar")
-                assert topbar.bounding_box()["y"] == 0 and topbar.bounding_box()["height"] <= 56
-                menu_btn = topbar.get_by_role("button", name="Menu", exact=True)
-                search_link = topbar.get_by_role("link", name="Search", exact=True)
-                assert menu_btn.bounding_box()["height"] >= 44 and menu_btn.bounding_box()["width"] >= 44
-                assert search_link.bounding_box()["height"] >= 44 and search_link.bounding_box()["width"] >= 44
-
-                disclosure = handset.locator("[data-inspector-disclosure]")
-                expect(disclosure).not_to_have_attribute("open", "")
-                summary = disclosure.locator("summary")
-                assert summary.bounding_box()["height"] >= 44
-                summary.click()
-                expect(disclosure).to_have_attribute("open", "")
-                review_screen(handset, "work-handset", screenshots, axe_script)
-
-                menu_btn.click()
-                drawer = handset.get_by_role("dialog")
-                expect(drawer).to_be_visible()
-                expect(drawer.get_by_role("button", name="Close menu")).to_be_focused()
-                assert drawer.bounding_box()["height"] > 700
-                expect(drawer.get_by_role("link", name="Work", exact=True)).to_be_visible()
-                expect(drawer.get_by_role("link", name="Specs", exact=True)).to_be_visible()
-                expect(drawer.get_by_role("link", name="Sessions", exact=True)).to_be_visible()
-                expect(drawer.get_by_role("link", name="Accounts", exact=True)).to_be_visible()
-                review_screen(handset, "work-handset-drawer", screenshots, axe_script)
-                handset.keyboard.press("Escape")
-                expect(drawer).to_have_count(0)
-                expect(menu_btn).to_be_focused()
+                check_handset(handset, homepage, screenshots, axe_script)
+                long_drawer = browser.new_page(has_touch=True, color_scheme="light")
+                long_drawer.on("pageerror", lambda err: errors.append(str(err)))
+                check_handset_drawer_scroll(long_drawer, monstd, repo, fixture_root, sessions)
+                long_drawer.close()
+                handset.close()
 
                 # 8. Reconnect gating: keep controls disabled until authoritative snapshot arrives
                 ws_page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="light")
@@ -307,13 +441,14 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 ws_page.goto(f"{homepage}/projects/local/work")
                 expect(ws_page.locator("[data-stream-label]")).to_have_text("Live daemon stream connected")
                 expect(ws_page.locator("[data-composer-submit]")).to_be_enabled()
+                # The initial WebSocket snapshot replaces the server-rendered timestamp.
+                expect(ws_page.locator("[data-stream-time]")).to_contain_text("Last confirmed")
                 assert ws_connections and last_snapshot_frame
                 ws_connections[0].close()
                 expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
                 # Wait for reconnect open (idx == 1) without snapshot: controls stay disabled
-                ws_page.wait_for_timeout(800)
-                assert len(ws_connections) >= 2
                 expect(ws_page.locator("[data-stream-label]")).to_contain_text("Reconnecting")
+                assert len(ws_connections) >= 2
                 expect(ws_page.locator("[data-composer-submit]")).to_be_disabled()
                 # Deliver authoritative snapshot -> controls re-enable
                 ws_connections[-1].send(last_snapshot_frame[-1])

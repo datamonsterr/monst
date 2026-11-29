@@ -13,6 +13,8 @@ use monst_ui_graph::WorkGraph;
 
 use crate::shell::{NavLink, PageShell, ShellProject, render_document_with_styles};
 
+pub(crate) use views::project_sessions;
+
 pub const STYLESHEET_PATH: &str = "/assets/work.css";
 pub const SCRIPT_PATH: &str = "/assets/work.js";
 
@@ -75,6 +77,29 @@ pub enum WorkScreen {
     Error { title: String, message: String },
 }
 
+pub(crate) fn destinations(project_id: &str, screen: Option<&WorkScreen>) -> [NavLink; 3] {
+    [
+        NavLink {
+            label: "Work".to_owned(),
+            href: format!("/projects/{project_id}/work"),
+            active: matches!(
+                screen,
+                Some(WorkScreen::Live { .. } | WorkScreen::RunDetail { .. })
+            ),
+        },
+        NavLink {
+            label: "Sessions".to_owned(),
+            href: format!("/projects/{project_id}/sessions"),
+            active: matches!(screen, Some(WorkScreen::Sessions { .. })),
+        },
+        NavLink {
+            label: "Accounts".to_owned(),
+            href: format!("/projects/{project_id}/settings/accounts"),
+            active: matches!(screen, Some(WorkScreen::Accounts)),
+        },
+    ]
+}
+
 /// Typed request context passed by the daemon into the live-work renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkPageData {
@@ -107,45 +132,23 @@ pub fn render(data: WorkPageData) -> String {
 #[component]
 fn WorkWorkspace(data: Rc<WorkPageData>) -> Element {
     let project_id = &data.project_id;
-    let work_href = format!("/projects/{project_id}/work");
-    let specs_href = format!("/projects/{project_id}/specs");
-    let sessions_href = format!("/projects/{project_id}/sessions");
-    let accounts_href = format!("/projects/{project_id}/settings/accounts");
-    let search_href = format!("/projects/{project_id}/search");
-
-    let is_work = matches!(
-        data.screen,
-        WorkScreen::Live { .. } | WorkScreen::RunDetail { .. }
-    );
-    let is_sessions = matches!(data.screen, WorkScreen::Sessions { .. });
-    let is_accounts = matches!(data.screen, WorkScreen::Accounts);
+    let [work, sessions, accounts] = destinations(project_id, Some(&data.screen));
+    let work_href = work.href.clone();
 
     let shell_project = ShellProject {
         name: data.project_name.clone(),
-        search_href,
+        search_href: format!("/projects/{project_id}/search"),
         query: String::new(),
         online: data.online,
         nav: vec![
             NavLink {
                 label: "Specs".to_owned(),
-                href: specs_href,
+                href: format!("/projects/{project_id}/specs"),
                 active: false,
             },
-            NavLink {
-                label: "Work".to_owned(),
-                href: work_href.clone(),
-                active: is_work,
-            },
-            NavLink {
-                label: "Sessions".to_owned(),
-                href: sessions_href,
-                active: is_sessions,
-            },
-            NavLink {
-                label: "Accounts".to_owned(),
-                href: accounts_href,
-                active: is_accounts,
-            },
+            work,
+            sessions,
+            accounts,
         ],
     };
 
@@ -222,6 +225,13 @@ fn WorkWorkspace(data: Rc<WorkPageData>) -> Element {
                     live_view: rail_view,
                 }
             },
+            drawer_content: Some(project_sessions(
+                &data.project_name,
+                project_id,
+                &data.snapshot.runs,
+                selected_run.map(|run| run.run.as_str()),
+                rail_view,
+            )),
             inspector,
             inspector_label: Some("Run context & controls".to_owned()),
             div {

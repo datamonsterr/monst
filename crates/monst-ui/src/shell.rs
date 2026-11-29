@@ -42,6 +42,8 @@ pub fn PageShell(
     #[props(default)] inspector: Option<Element>,
     #[props(default)] search_active: bool,
     #[props(default)] inspector_label: Option<String>,
+    #[props(default)] mobile_destinations: Vec<NavLink>,
+    #[props(default)] drawer_content: Option<Element>,
 ) -> Element {
     let has_inspector = inspector.is_some();
     let inspector_label = inspector_label.as_deref().unwrap_or("Selection details");
@@ -49,7 +51,7 @@ pub fn PageShell(
         a { class: "skip-link", href: "#main", "Skip to content" }
         div {
             class: if has_inspector { "app-shell has-inspector" } else { "app-shell" },
-            header { class: "app-topbar",
+            header { class: if project.is_some() { "app-topbar project-topbar" } else { "app-topbar" },
                 div { class: "project-switcher",
                     if project.is_some() {
                         button {
@@ -61,17 +63,6 @@ pub fn PageShell(
                             aria_label: "Collapse sidebar",
                             title: "Toggle sidebar (Ctrl+B)",
                             SidebarToggleIcon {}
-                        }
-                        button {
-                            class: "mobile-menu-button",
-                            r#type: "button",
-                            "data-project-menu-open": "true",
-                            aria_haspopup: "dialog",
-                            aria_controls: "project-menu",
-                            aria_expanded: "false",
-                            aria_label: "Menu",
-                            MenuIcon {}
-                            span { "Menu" }
                         }
                     }
                     a { class: "brand", href: "/", aria_label: "Monst projects",
@@ -87,14 +78,6 @@ pub fn PageShell(
                 if let Some(project) = &project {
                     if !search_active {
                         ProjectSearch { href: project.search_href.clone(), query: project.query.clone() }
-                    }
-                    a {
-                        class: "mobile-search-link",
-                        href: "{project.search_href}",
-                        aria_label: "Search",
-                        aria_current: search_active.then_some("page"),
-                        SearchIcon {}
-                        span { "Search" }
                     }
                     Connection { online: project.online }
                 }
@@ -120,7 +103,12 @@ pub fn PageShell(
                 }
             }
             if let Some(project) = &project {
-                MobileDrawer { project: project.clone(), rail }
+                MobileNavigation {
+                    nav: project.nav.iter().cloned().chain(mobile_destinations).collect(),
+                    search_href: project.search_href.clone(),
+                    search_active,
+                }
+                MobileDrawer { online: project.online, content: drawer_content.unwrap_or(rail) }
             }
         }
     }
@@ -241,11 +229,38 @@ fn FeatureDestinations(nav: Vec<NavLink>) -> Element {
 }
 
 #[component]
-fn MobileDrawer(project: ShellProject, rail: Element) -> Element {
+fn MobileNavigation(nav: Vec<NavLink>, search_href: String, search_active: bool) -> Element {
+    rsx! {
+        nav { class: "mobile-nav", aria_label: "Views",
+            for link in nav.iter().filter(|link| link.href != search_href) {
+                a { key: "{link.href}", href: "{link.href}", aria_current: link.active.then_some("page"),
+                    FeatureIcon { href: link.href.clone(), label: link.label.clone() }
+                    span { "{link.label}" }
+                }
+            }
+            a { href: "{search_href}", aria_current: search_active.then_some("page"),
+                SearchIcon {}
+                span { "Search" }
+            }
+            button {
+                r#type: "button",
+                "data-project-menu-open": "true",
+                aria_haspopup: "dialog",
+                aria_controls: "project-menu",
+                aria_expanded: "false",
+                MenuIcon {}
+                span { "Menu" }
+            }
+        }
+    }
+}
+
+#[component]
+fn MobileDrawer(online: bool, content: Element) -> Element {
     rsx! {
         dialog { id: "project-menu", class: "project-menu", aria_labelledby: "project-menu-title",
             header { class: "project-menu-header",
-                h2 { id: "project-menu-title", "{project.name}" }
+                h2 { id: "project-menu-title", "Project menu" }
                 form { method: "dialog",
                     button { r#type: "submit", autofocus: true, aria_label: "Close menu", "Close" }
                 }
@@ -253,10 +268,9 @@ fn MobileDrawer(project: ShellProject, rail: Element) -> Element {
             nav { class: "project-menu-body", aria_label: "Project navigation",
                 div { class: "project-menu-context",
                     a { href: "/projects", "All projects" }
-                    Connection { online: project.online }
+                    Connection { online }
                 }
-                FeatureDestinations { nav: project.nav.clone() }
-                {rail}
+                {content}
             }
         }
     }

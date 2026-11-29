@@ -159,8 +159,10 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
     });
     for expected in [
         "data-sidebar-toggle=\"true\"",
-        "mobile-menu-button",
-        "mobile-search-link",
+        "class=\"mobile-nav\"",
+        "data-project-menu-open=\"true\"",
+        "id=\"project-menu\"",
+        "project-session-group",
         "feature-nav-link",
         "work-workbench",
         "data-conversation-scroll=\"true\"",
@@ -174,7 +176,6 @@ fn renders_live_work_graph_list_and_run_detail_with_shell_contract() -> TestResu
     ] {
         assert!(session_html.contains(expected), "missing {expected}");
     }
-    assert!(!session_html.contains("mobile-nav"));
 
     let offline_html = render(WorkPageData {
         project_id: "local".to_owned(),
