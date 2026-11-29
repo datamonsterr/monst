@@ -22,4 +22,6 @@ If the transport cannot reach the daemon, reconnect after restoring the network 
 
 ## Gate evidence
 
+The cross-process restart test starts both binaries against a shared data root and verifies that the enrolled device, paused session, checkpoint, and original request receipt survive restart. A transient Linux systemd user service also preserved the listener identity and its registered project on restart. The repository's two packaged system units still need an installed-service check. [Cross-process restart test](../crates/monst-daemon/tests/remote_bridge.rs)
+
 Local transport and deterministic fixtures are development evidence. The acceptance record still needs a full week of Monst work from a phone and a laptop away from the daemon host, authorized controls and review where available, and recovered connectivity or notification evidence. Record dates, daemon and client versions, and outcomes using redacted identities. Keep real device QR, lock-screen delivery and biometric evidence pending until tested on supported physical devices.
