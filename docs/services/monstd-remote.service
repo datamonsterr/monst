@@ -1,0 +1,28 @@
+[Unit]
+Description=Monst remote session listener
+Wants=network-online.target monstd.service
+After=network-online.target monstd.service
+
+[Service]
+Type=simple
+User=monst
+Group=monst
+StateDirectory=monst
+StateDirectoryMode=0700
+UMask=0077
+Environment=MONST_REMOTE_DATA_DIR=/var/lib/monst
+Environment=MONST_REMOTE_PORT=41641
+EnvironmentFile=-/etc/monst/remote.env
+ExecStart=/usr/local/bin/monstd-remote serve
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=25s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
