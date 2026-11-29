@@ -19,6 +19,8 @@ struct ComposerCommand {
     label: String,
     detail: String,
     request_id: String,
+    run_states: Option<String>,
+    available: bool,
 }
 
 #[component]
@@ -29,7 +31,6 @@ pub(super) fn WorkRail(
     live_view: Option<WorkView>,
 ) -> Element {
     let project_id = &data.project_id;
-    let runs: Vec<_> = data.snapshot.runs.iter().rev().collect();
     let unstarted_tasks: Vec<_> = data
         .snapshot
         .tasks
@@ -40,21 +41,7 @@ pub(super) fn WorkRail(
     rsx! {
         div { class: "work-rail-section",
             h2 { class: "work-rail-title", "Fleet sessions" }
-            if runs.is_empty() {
-                p { class: "outline-empty", "No staged runs yet." }
-            } else {
-                ul { class: "work-thread-list",
-                    for run in runs {
-                        WorkRailRunRow {
-                            key: "{run.run}",
-                            project_id: project_id.clone(),
-                            run: (*run).clone(),
-                            active: active_run.as_deref() == Some(run.run.as_str()),
-                            live_view,
-                        }
-                    }
-                }
-            }
+            {run_list(project_id, &data.snapshot.runs, active_run.as_deref(), live_view)}
         }
         if !unstarted_tasks.is_empty() {
             div { class: "work-rail-section",
@@ -74,6 +61,48 @@ pub(super) fn WorkRail(
             }
         }
         WorkRailAccounts { data: data.clone() }
+    }
+}
+
+pub(crate) fn project_sessions(
+    project_name: &str,
+    project_id: &str,
+    runs: &[SessionRun],
+    active_run: Option<&str>,
+    live_view: Option<WorkView>,
+) -> Element {
+    rsx! {
+        section {
+            h2 { "Sessions" }
+            details { class: "project-session-group", aria_label: "{project_name}", open: true,
+                summary { "{project_name}" }
+                {run_list(project_id, runs, active_run, live_view)}
+            }
+        }
+    }
+}
+
+fn run_list(
+    project_id: &str,
+    runs: &[SessionRun],
+    active_run: Option<&str>,
+    live_view: Option<WorkView>,
+) -> Element {
+    if runs.is_empty() {
+        return rsx! { p { class: "outline-empty", "No staged runs yet." } };
+    }
+    rsx! {
+        ul { class: "work-thread-list",
+            for run in runs.iter().rev() {
+                WorkRailRunRow {
+                    key: "{run.run}",
+                    project_id: project_id.to_owned(),
+                    run: run.clone(),
+                    active: active_run == Some(run.run.as_str()),
+                    live_view,
+                }
+            }
+        }
     }
 }
 
@@ -399,7 +428,6 @@ fn ConversationRunStream(
                     a { class: "mono", href: "{spec_href}", "{run.spec_id}" }
                     span { class: "mono", "rev {short_sha(run.revision.as_str())}" }
                 }
-                p { class: "chat-turn-title", "{run.title}" }
                 if let Some(summary) = &task_summary {
                     if !summary.dependencies.is_empty() || !summary.conflicts.is_empty() {
                         div { class: "chat-turn-tags mono",
@@ -438,12 +466,8 @@ fn ConversationRunStream(
                 }
             }
             footer { class: "chat-stream-foot",
-                span { class: "work-row-sub",
-                    if online {
-                        "Showing ordered session activity tail."
-                    } else {
-                        "Stream paused offline at last confirmed state."
-                    }
+                if !online {
+                    span { class: "work-row-sub", "Stream paused offline at last confirmed state." }
                 }
                 a { href: "{run_href}", "Open full run ledger & decisions →" }
             }
@@ -463,7 +487,6 @@ fn ConversationTaskBrief(project_id: String, task: TaskSummary) -> Element {
                     a { class: "mono", href: "{spec_href}", "{task.spec_id}" }
                     span { class: "mono", "rev {short_sha(task.revision.as_str())}" }
                 }
-                p { class: "chat-turn-title", "{task.title}" }
                 if !task.dependencies.is_empty() || !task.conflicts.is_empty() {
                     div { class: "chat-turn-tags mono",
                         if !task.dependencies.is_empty() {
@@ -572,8 +595,8 @@ fn WorkComposer(
 ) -> Element {
     let project_id = &data.project_id;
     let commands = build_composer_commands(&data, selected_run.as_ref(), selected_task.as_ref());
-    let primary = commands.first().cloned();
-    let has_commands = !commands.is_empty();
+    let primary = commands.iter().find(|cmd| cmd.available);
+    let has_commands = primary.is_some();
     let return_to = match view {
         WorkView::Session => "work",
         WorkView::List => "work-list",
@@ -603,18 +626,10 @@ fn WorkComposer(
         .count();
     let total_accounts = data.snapshot.accounts.len();
 
-    let default_action = primary
-        .as_ref()
-        .map_or_else(String::new, |cmd| cmd.action.clone());
-    let default_target = primary
-        .as_ref()
-        .map_or_else(String::new, |cmd| cmd.target.clone());
-    let default_request_id = primary
-        .as_ref()
-        .map_or_else(String::new, |cmd| cmd.request_id.clone());
-    let default_label = primary
-        .as_ref()
-        .map_or("No action available", |cmd| cmd.label.as_str());
+    let default_action = primary.map_or("", |cmd| cmd.action.as_str());
+    let default_target = primary.map_or("", |cmd| cmd.target.as_str());
+    let default_request_id = primary.map_or("", |cmd| cmd.request_id.as_str());
+    let default_label = primary.map_or("No action available", |cmd| cmd.label.as_str());
 
     let spec_link = selected_run
         .as_ref()
@@ -667,17 +682,18 @@ fn WorkComposer(
                         aria_label: "Approved session commands",
                         "data-composer-menu": "true",
                         hidden: true,
-                        for (index, cmd) in commands.iter().enumerate() {
+                        for cmd in &commands {
                             li {
                                 key: "{cmd.slash}-{cmd.target}",
                                 role: "option",
-                                class: if index == 0 { "composer-slash-item is-active" } else { "composer-slash-item" },
+                                class: "composer-slash-item",
+                                hidden: !cmd.available,
                                 tabindex: "-1",
                                 "data-cmd-slash": "{cmd.slash}",
                                 "data-cmd-action": "{cmd.action}",
                                 "data-cmd-target": "{cmd.target}",
                                 "data-cmd-label": "{cmd.label}",
-                                "data-cmd-request-id": "{cmd.request_id}",
+                                "data-cmd-run-states": cmd.run_states.as_deref(),
                                 span { class: "mono composer-slash-code", "{cmd.slash}" }
                                 span { class: "composer-slash-title", "{cmd.label}" }
                                 span { class: "composer-slash-detail", "{cmd.detail}" }
@@ -691,7 +707,7 @@ fn WorkComposer(
                         aria_autocomplete: "list",
                         autocomplete: "off",
                         placeholder: if has_commands {
-                            "Type / for approved commands (/start, /pause, /resume, /integrate, /cancel)…"
+                            "Type / for approved commands"
                         } else {
                             "No approved session commands available in this state"
                         },
@@ -718,17 +734,12 @@ fn WorkComposer(
                             aria_label: "Select approved command",
                             "data-composer-select": "true",
                             disabled: !has_commands,
-                            if commands.is_empty() {
-                                option { value: "", "No available command" }
-                            } else {
-                                for cmd in &commands {
-                                    option {
-                                        value: "{cmd.action}:{cmd.target}",
-                                        "data-cmd-label": "{cmd.label}",
-                                        "data-cmd-request-id": "{cmd.request_id}",
-                                        "{cmd.slash} — {cmd.label}"
-                                    }
+                            if has_commands {
+                                for cmd in commands.iter().filter(|cmd| cmd.available) {
+                                    option { value: "{cmd.action}:{cmd.target}", "{cmd.slash} — {cmd.label}" }
                                 }
+                            } else {
+                                option { value: "", "No available command" }
                             }
                         }
                         a { class: "composer-meta-link mono", href: "/projects/{project_id}/settings/accounts",
@@ -1494,57 +1505,43 @@ fn build_composer_commands(
     let mut out = Vec::new();
     if let Some(run) = selected_run {
         let run_id = run.run.as_str();
-        if matches!(
-            run.state,
-            SessionState::Paused | SessionState::RecoveryRequired
-        ) {
+        let commands = [
+            (
+                "resume",
+                "Resume session",
+                format!("Continue {} from durable snapshot", run.task),
+            ),
+            (
+                "integrate",
+                "Integrate worktree",
+                format!("Revalidate and merge {}", run.task),
+            ),
+            (
+                "pause",
+                "Pause session",
+                format!("Pause {} at last durable checkpoint", run.task),
+            ),
+            ("cancel", "Cancel session", format!("Stop run {run_id}")),
+        ];
+        // Render command candidates once so daemon updates can change their availability
+        // while the workbench stays open.
+        for (action, label, detail) in commands {
+            let states = run_command_states(action);
             out.push(ComposerCommand {
-                slash: "/resume".to_owned(),
-                action: "resume".to_owned(),
+                slash: format!("/{action}"),
+                action: action.to_owned(),
                 target: run_id.to_owned(),
-                label: "Resume session".to_owned(),
-                detail: format!("Continue {} from durable snapshot", run.task),
-                request_id: format!("ui-resume-{run_id}-{seq}"),
-            });
-        }
-        if matches!(run.state, SessionState::MergeQueued | SessionState::Parked) {
-            out.push(ComposerCommand {
-                slash: "/integrate".to_owned(),
-                action: "integrate".to_owned(),
-                target: run_id.to_owned(),
-                label: "Integrate worktree".to_owned(),
-                detail: format!("Revalidate and merge {}", run.task),
-                request_id: format!("ui-integrate-{run_id}-{seq}"),
-            });
-        }
-        if matches!(
-            run.state,
-            SessionState::Queued | SessionState::Starting | SessionState::Running
-        ) {
-            out.push(ComposerCommand {
-                slash: "/pause".to_owned(),
-                action: "pause".to_owned(),
-                target: run_id.to_owned(),
-                label: "Pause session".to_owned(),
-                detail: format!("Pause {} at last durable checkpoint", run.task),
-                request_id: format!("ui-pause-{run_id}-{seq}"),
-            });
-        }
-        if !matches!(
-            run.state,
-            SessionState::Integrating
-                | SessionState::Integrated
-                | SessionState::Cancelled
-                | SessionState::CancelPending
-                | SessionState::Failed
-        ) {
-            out.push(ComposerCommand {
-                slash: "/cancel".to_owned(),
-                action: "cancel".to_owned(),
-                target: run_id.to_owned(),
-                label: "Cancel session".to_owned(),
-                detail: format!("Stop run {run_id}"),
-                request_id: format!("ui-cancel-{run_id}-{seq}"),
+                label: label.to_owned(),
+                detail,
+                request_id: format!("ui-{action}-{run_id}-{seq}"),
+                run_states: Some(
+                    states
+                        .iter()
+                        .map(|(_, key)| *key)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                available: states.iter().any(|(state, _)| *state == run.state),
             });
         }
     }
@@ -1564,18 +1561,45 @@ fn build_composer_commands(
             run.task == task.task
                 && !matches!(run.state, SessionState::Failed | SessionState::Cancelled)
         });
-        if !has_active {
-            out.push(ComposerCommand {
-                slash: format!("/start {}", task.task),
-                action: "start".to_owned(),
-                target: task.task.to_string(),
-                label: format!("Start {}", task.title),
-                detail: format!("Approved task {}", task.task),
-                request_id: format!("ui-start-{}-{seq}", task.task),
-            });
-        }
+        out.push(ComposerCommand {
+            slash: format!("/start {}", task.task),
+            action: "start".to_owned(),
+            target: task.task.to_string(),
+            label: format!("Start {}", task.title),
+            detail: format!("Approved task {}", task.task),
+            request_id: format!("ui-start-{}-{seq}", task.task),
+            run_states: None,
+            available: !has_active,
+        });
     }
     out
+}
+
+fn run_command_states(action: &str) -> &'static [(SessionState, &'static str)] {
+    use SessionState::{
+        MergeQueued, Parked, PausePending, Paused, Queued, RecoveryRequired, Running, Starting,
+    };
+
+    match action {
+        "resume" => &[(Paused, "paused"), (RecoveryRequired, "recovery_required")],
+        "integrate" => &[(MergeQueued, "merge_queued"), (Parked, "parked")],
+        "pause" => &[
+            (Queued, "queued"),
+            (Starting, "starting"),
+            (Running, "running"),
+        ],
+        "cancel" => &[
+            (Queued, "queued"),
+            (Starting, "starting"),
+            (Running, "running"),
+            (PausePending, "pause_pending"),
+            (Paused, "paused"),
+            (RecoveryRequired, "recovery_required"),
+            (MergeQueued, "merge_queued"),
+            (Parked, "parked"),
+        ],
+        _ => &[],
+    }
 }
 
 fn selection_query_suffix(run: Option<&SessionRun>, focus_task: Option<&str>) -> String {

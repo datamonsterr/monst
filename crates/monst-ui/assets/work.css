@@ -130,11 +130,6 @@
     border-color: var(--line-strong);
     color: var(--teal-deep);
 }
-.chat-turn-title {
-    font-weight: 670;
-    font-size: .98rem;
-    color: var(--ink);
-}
 .chat-turn-tags {
     display: flex;
     flex-wrap: wrap;
@@ -309,7 +304,8 @@
     display: grid;
     gap: .15rem;
 }
-.composer-slash-menu[hidden] {
+.composer-slash-menu[hidden],
+.composer-slash-item[hidden] {
     display: none;
 }
 .composer-slash-item {

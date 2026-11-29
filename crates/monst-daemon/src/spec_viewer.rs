@@ -8,6 +8,7 @@ use axum::{
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
+use monst_daemon::sessions::{SessionAccess, SessionRuntime};
 use monst_proto::spec::{SpecKind, SpecNode};
 use monst_store::{SpecProject, StoreError};
 use monst_trace::{Source, SymbolKind, Target, TraceStore};
@@ -25,10 +26,16 @@ struct Viewer {
     project: SpecProject,
     trace: TraceStore,
     model: Project,
+    session_navigation: Option<(SessionRuntime, SessionAccess)>,
 }
 
 // @spec E2.TS3.T1
-pub(crate) fn router(project: SpecProject, trace: TraceStore, model: Project) -> Router {
+pub(crate) fn router(
+    project: SpecProject,
+    trace: TraceStore,
+    model: Project,
+    session_navigation: Option<(SessionRuntime, SessionAccess)>,
+) -> Router {
     Router::new()
         .route("/", get(projects))
         .route("/projects", get(projects))
@@ -60,6 +67,7 @@ pub(crate) fn router(project: SpecProject, trace: TraceStore, model: Project) ->
             project,
             trace,
             model,
+            session_navigation,
         })
 }
 
@@ -131,15 +139,15 @@ async fn browse(
             "The selected branch does not exist.",
         );
     }
-    Html(specs::render(
-        viewer.model,
-        nodes,
-        Screen::Browse {
-            view,
-            focus: query.focus,
-        },
-    ))
-    .into_response()
+    viewer
+        .page(
+            nodes,
+            Screen::Browse {
+                view,
+                focus: query.focus,
+            },
+        )
+        .await
 }
 
 async fn overview(State(viewer): State<Viewer>, Path(path): Path<(String, String)>) -> Response {
@@ -185,16 +193,18 @@ async fn detail(viewer: Viewer, (project, id): (String, String), tab: Tab) -> Re
             .into_response();
     }
     match viewer.trace.links_for(&node.id).await {
-        Ok(links) => Html(specs::render(
-            viewer.model,
-            nodes,
-            Screen::Detail {
-                id,
-                tab,
-                evidence: evidence(links),
-            },
-        ))
-        .into_response(),
+        Ok(links) => {
+            viewer
+                .page(
+                    nodes,
+                    Screen::Detail {
+                        id,
+                        tab,
+                        evidence: evidence(links),
+                    },
+                )
+                .await
+        }
         Err(error) => unavailable(&viewer, nodes, &error),
     }
 }
@@ -253,16 +263,16 @@ async fn search(
             Err(error) => return unavailable(&viewer, nodes, &error),
         }
     };
-    Html(specs::render(
-        viewer.model,
-        nodes,
-        Screen::Search {
-            query: query.q,
-            kind,
-            hits,
-        },
-    ))
-    .into_response()
+    viewer
+        .page(
+            nodes,
+            Screen::Search {
+                query: query.q,
+                kind,
+                hits,
+            },
+        )
+        .await
 }
 
 fn project_error(viewer: &Viewer, project: &str) -> Option<Response> {
@@ -320,6 +330,17 @@ fn screen_error(
 }
 
 impl Viewer {
+    async fn page(self, nodes: Vec<Node>, screen: Screen) -> Response {
+        let runs = match self.session_navigation {
+            Some((runtime, access)) => runtime.snapshot(&access).await.ok().map(|view| view.runs),
+            None => None,
+        };
+        Html(specs::render_with_session_navigation(
+            self.model, nodes, screen, runs,
+        ))
+        .into_response()
+    }
+
     async fn nodes(&self) -> Result<Vec<Node>, StoreError> {
         Ok(self
             .project
