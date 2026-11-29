@@ -1,0 +1,110 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT n.id, n.handle, n.kind, n.status, n.title, n.body, n.path, n.parent_id\n             FROM spec_fts JOIN spec_nodes n ON n.rowid = spec_fts.rowid\n             WHERE spec_fts MATCH ?\n             ORDER BY bm25(spec_fts, 6.0, 3.0, 1.0), n.handle, n.id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "name": "handle",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "handle"
+          }
+        }
+      },
+      {
+        "name": "kind",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "name": "status",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "name": "body",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "name": "path",
+        "ordinal": 6,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "name": "parent_id",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "spec_nodes",
+            "name": "parent_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "647657d7453c52eba74c0ed3fb4d77ed6f853bdebd719174ff2445dba2c7d607"
+}

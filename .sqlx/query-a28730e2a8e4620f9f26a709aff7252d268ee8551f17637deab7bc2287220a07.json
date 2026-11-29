@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE spec_nodes SET handle = id WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "a28730e2a8e4620f9f26a709aff7252d268ee8551f17637deab7bc2287220a07"
+}

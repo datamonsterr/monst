@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO spec_nodes (id, handle, kind, status, title, body, path, parent_id)\n         VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n         ON CONFLICT(id) DO UPDATE SET handle = excluded.handle, kind = excluded.kind,\n         status = excluded.status, title = excluded.title, body = excluded.body,\n         path = excluded.path, parent_id = excluded.parent_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "4ecb414d17cced391235490132511fbc6a0df1fd5c1d91e3d2d367e66d484421"
+}
