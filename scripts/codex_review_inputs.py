@@ -46,7 +46,7 @@ def main() -> None:
     parser.add_argument("base", help="Pull request base commit")
     parser.add_argument("reference", type=Path, help="Temporary path for the pinned T3 Code reference")
     options = parser.parse_args()
-    args = ["--ephemeral", "--output-schema", ".github/codex/review.schema.json"]
+    args = ["--ephemeral"]
     images = changed_screenshots(Path.cwd(), options.base)
     if images:
         with urllib.request.urlopen(REFERENCE_URL, timeout=20) as response:

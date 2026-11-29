@@ -36,13 +36,14 @@ jobs:
           printf 'args=%s\n' "$args" >> "$GITHUB_OUTPUT"
       - name: Compare specs, tests, and screenshots
         id: codex
-        uses: openai/codex-action@54e817e77767f274e7e9ceb9da755fb5c62ce25d # v1
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1
         with:
           openai-api-key: ${{ secrets.openai_api_key }}
           codex-version: '0.166.0'
           codex-args: ${{ steps.images.outputs.args }}
           prompt-file: .github/codex/review.md
-          sandbox: read-only
+          output-schema-file: .github/codex/review.schema.json
+          permission-profile: ':read-only'
           safety-strategy: drop-sudo
 
   publish:
@@ -51,6 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      checks: read
       pull-requests: write
     steps:
       - name: Submit review for the verified commit
@@ -76,8 +78,25 @@ jobs:
               `- ${item.criterion} · ${item.location} — ${item.observation}`);
             const body = ['### Codex acceptance review', review.summary, ...findings]
               .join('\n\n').replaceAll('@', '@\u200b').slice(0, 24000);
-            const canApprove = process.env.ALLOW_APPROVAL === 'true' &&
+            let canApprove = process.env.ALLOW_APPROVAL === 'true' &&
               !current.draft && review.verdict === 'approve' && review.findings.length === 0;
+            if (canApprove) {
+              const files = await github.paginate(github.rest.pulls.listFiles, args);
+              const required = new Set();
+              for (const {filename} of files) {
+                if (/^(crates\/monst-ui\/|docs\/screenshots\/|tests\/e[25]\/)/.test(filename)) {
+                  required.add('browser');
+                }
+                if (filename.startsWith('apps/tauri/')) required.add('native-and-ui');
+              }
+              if (required.size > 0) {
+                const checks = await github.paginate(github.rest.checks.listForRef, {
+                  ...context.repo, ref: current.head.sha, filter: 'latest'
+                });
+                canApprove = [...required].every(name => checks.some(check =>
+                  check.name === name && check.conclusion === 'success' && check.app?.slug === 'github-actions'));
+              }
+            }
             const payload = { ...args, body, commit_id: current.head.sha };
             try {
               await github.rest.pulls.createReview({ ...payload, event: canApprove ? 'APPROVE' : 'COMMENT' });

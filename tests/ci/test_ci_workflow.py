@@ -52,6 +52,10 @@ class CiWorkflowContractTests(unittest.TestCase):
         uses_refs = re.findall(r"^\s*-?\s*uses:\s*([^\s#]+)", text, flags=re.MULTILINE)
         self.assertGreaterEqual(len(uses_refs), 4, "Expected SHA-pinned checkout/toolchain/cache/artifact actions")
         for ref in uses_refs:
+            if ref.startswith("./"):
+                self.assertRegex(ref, r"^\./\.github/workflows/[\w-]+\.yml$")
+                self.assertTrue((REPO_ROOT / ref).is_file())
+                continue
             self.assertRegex(
                 ref,
                 r"^[^/]+/[^@]+@[0-9a-f]{40}$",
@@ -72,6 +76,14 @@ class CiWorkflowContractTests(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", text)
         for lane in ("lint", "build", "test", "policy", "openspec", "fuzz"):
             self.assertIn(f"./scripts/ci.sh {lane}", text, f"Missing CI lane invocation: {lane}")
+
+    def test_codex_review_waits_for_ci_and_requires_an_explicit_same_repo_opt_in(self):
+        review = CI_WORKFLOW.read_text(encoding="utf-8").split("\n  codex-review:\n", 1)
+        self.assertEqual(len(review), 2)
+        self.assertIn("needs: [lint-and-build, test-and-coverage, policy-and-api, openspec, fuzz]", review[1])
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", review[1])
+        self.assertIn("vars.MONST_CODEX_REVIEW == 'true'", review[1])
+        self.assertIn("vars.MONST_CODEX_APPROVALS == 'true'", review[1])
 
 
 if __name__ == "__main__":

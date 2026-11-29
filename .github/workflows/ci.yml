@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -28,7 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
+        run: rustc --version
       - name: Cache Cargo dependencies and workspace target
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -63,11 +64,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
+        run: rustc --version
       - name: Install test and coverage tools
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-nextest@0.9.152, cargo-llvm-cov@0.9.2
+      - name: Install workflow validation tools
+        run: |
+          GOBIN="$RUNNER_TEMP/monst-tools" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          printf '%s\n' "$RUNNER_TEMP/monst-tools" >> "$GITHUB_PATH"
+          shellcheck --version
       - name: Cache Cargo dependencies and workspace target
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -93,7 +99,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master (2026-11-15)
+        run: rustc --version
       - name: Install dependency and semver policy tools
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
@@ -199,3 +205,19 @@ jobs:
           MONST_FUZZ_TARGET: x86_64-unknown-linux-gnu
           MONST_FUZZ_SECONDS: "20"
         run: ./scripts/ci.sh fuzz
+
+  codex-review:
+    needs: [lint-and-build, test-and-coverage, policy-and-api, openspec, fuzz]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.MONST_CODEX_REVIEW == 'true'
+    uses: ./.github/workflows/codex-review.yml
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+    with:
+      allow_approval: ${{ vars.MONST_CODEX_APPROVALS == 'true' }}
+    secrets:
+      openai_api_key: ${{ secrets.OPENAI_API_KEY }}
