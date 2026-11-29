@@ -309,7 +309,8 @@
     display: grid;
     gap: .15rem;
 }
-.composer-slash-menu[hidden] {
+.composer-slash-menu[hidden],
+.composer-slash-item[hidden] {
     display: none;
 }
 .composer-slash-item {

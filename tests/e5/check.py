@@ -172,14 +172,59 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 expect(slash_menu).to_be_visible()
                 expect(slash_menu).to_contain_text("/pause")
                 composer_input.fill("/pause")
+
+                # Keep a second view on the same run to exercise live command updates
+                # even if the pause completes before the POST redirect renders.
+                live_view = browser.new_page()
+                attach_listeners(live_view)
+                live_view.goto(page.url)
+                expect(live_view.locator("[data-composer-submit]")).to_have_text("Pause session")
+
                 composer_input.press("Enter")
                 expect(page).to_have_url(re.compile(r"/projects/local/work\?inspect="))
-                expect(page.locator("[data-active-run-state]")).to_contain_text("Pause")
+                expect(page.locator("[data-active-run-state]")).to_have_text("Paused")
+                live_state = live_view.locator("[data-active-run-state]")
+                expect(live_state).to_have_text("Paused")
+                expect(live_view.locator("[data-composer-submit]")).to_have_text("Resume session")
+
+                # Capture duplicate submissions before navigation, while the same form is open.
+                requests = live_view.locator("[data-work-composer]").evaluate("""(form) => {
+                    const input = form.querySelector('[data-composer-input]');
+                    const requests = [];
+                    const capture = (event) => {
+                        event.preventDefault();
+                        requests.push(Object.fromEntries(new FormData(form)));
+                    };
+                    form.addEventListener('submit', capture);
+                    for (const command of ['', '', '/cancel', '/cancel']) {
+                        input.value = command;
+                        form.requestSubmit();
+                    }
+                    input.value = '';
+                    form.removeEventListener('submit', capture);
+                    return requests;
+                }""")
+                resume, resume_retry, cancel, cancel_retry = requests
+                assert resume == resume_retry and cancel == cancel_retry, requests
+                assert resume["action"] == "resume" and cancel["action"] == "cancel", requests
+                assert resume["target"] == cancel["target"], requests
+                assert resume["request_id"] and cancel["request_id"], requests
+                assert resume["request_id"] != cancel["request_id"], requests
 
                 # Clicking primary submit button with empty input executes selected command (/resume)
                 expect(composer_input).to_have_value("")
-                page.locator("[data-composer-submit]").click()
+                submit = page.locator("[data-composer-submit]")
+                expect(submit).to_have_text("Resume session")
+                submit.click()
                 expect(page.locator("[data-active-run-state]")).to_contain_text(re.compile(r"Starting|Running|Queued"))
+
+                # Cancellation is still available as an explicit command on the live view.
+                expect(live_state).to_have_text("Running")
+                live_input = live_view.locator("[data-composer-input]")
+                live_input.fill("/cancel")
+                live_input.press("Enter")
+                expect(live_state).to_have_text("Cancelled")
+                live_view.close()
 
                 # 5. List and Graph views remain intact
                 views = page.get_by_role("navigation", name="Work view")
@@ -291,7 +336,7 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
     finally:
         shutil.rmtree(fixture_root, ignore_errors=True)
 
-    print(f"Playwright {browser_name}: E5 collapsible sidebar, conversation-first workbench, composer contract, handset drawer/disclosure, and offline shell passed", flush=True)
+    print(f"Playwright {browser_name}: E5 collapsible sidebar, conversation-first workbench, composer pause/resume/cancel, handset drawer/disclosure, and offline shell passed", flush=True)
 
 
 def main():

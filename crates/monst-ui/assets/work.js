@@ -20,8 +20,9 @@
     let lastSequence = Number(root.getAttribute("data-sequence") || "0");
     let retryDelay = 500;
     let socket = null;
-    let commandCounter = 0;
     let awaitingSnapshot = false;
+    const runStates = new Map();
+    let syncComposer = () => {};
 
     function formatTime(ms) {
         if (!ms) return "pending";
@@ -55,7 +56,7 @@
             label.textContent = connected ? "Local daemon" : "Daemon unavailable";
         }
         for (const btn of buttons()) {
-            const noCommand = btn.getAttribute("data-no-command") === "true";
+            const noCommand = btn.hasAttribute("data-no-command");
             btn.disabled = !connected || noCommand;
         }
         const offlineChip = document.querySelector("[data-composer-offline]");
@@ -234,7 +235,9 @@
     function applySnapshot(snapshot) {
         setConnected(true, snapshot.timestamp_ms, snapshot.sequence);
         if (!Array.isArray(snapshot.runs)) return;
+        runStates.clear();
         for (const run of snapshot.runs) {
+            runStates.set(run.run, {task: run.task, state: run.state});
             for (const card of document.querySelectorAll(`[data-run-id="${CSS.escape(run.run)}"]`)) {
                 const stateEl = card.querySelector("[data-run-state]");
                 if (stateEl) stateEl.textContent = formatState(run.state, run.blocker);
@@ -259,6 +262,7 @@
                 }
             }
         }
+        syncComposer();
     }
 
     function connect() {
@@ -293,6 +297,8 @@
                 setConnected(true, frame.event.timestamp_ms, frame.event.sequence);
                 appendConversationEvent(frame.event);
                 if (frame.event.kind && frame.event.kind.type === "state_changed") {
+                    runStates.set(frame.event.run, {task: frame.event.task, state: frame.event.kind.state});
+                    syncComposer();
                     for (const card of document.querySelectorAll(`[data-run-id="${CSS.escape(frame.event.run)}"]`)) {
                         const stateEl = card.querySelector("[data-run-state]");
                         if (stateEl) {
@@ -359,6 +365,10 @@
         const reqInput = composer.querySelector("[data-composer-request-id]");
         const submitBtn = composer.querySelector("[data-composer-submit]");
         const items = menu ? Array.from(menu.querySelectorAll("[data-cmd-action]")) : [];
+        let availableItems = items.filter((item) => !item.hidden);
+        let selectedItem = null;
+        let requestCommand = "";
+        const commandValue = (item) => `${item.dataset.cmdAction}:${item.dataset.cmdTarget}`;
 
         function setFeedback(message) {
             if (!(feedback instanceof HTMLElement)) return;
@@ -366,26 +376,20 @@
             feedback.hidden = !message;
         }
 
-        function applyCommand(action, target, label, baseRequestId) {
-            if (actionInput instanceof HTMLInputElement) actionInput.value = action;
-            if (targetInput instanceof HTMLInputElement) targetInput.value = target;
-            if (reqInput instanceof HTMLInputElement) {
-                commandCounter += 1;
-                reqInput.value = `${baseRequestId}-${commandCounter}`;
+        function applyCommand(item) {
+            const value = item ? commandValue(item) : "";
+            if (reqInput instanceof HTMLInputElement && value !== requestCommand) {
+                reqInput.value = item ? `ui-${crypto.getRandomValues(new Uint32Array(4)).join("-")}` : "";
+                requestCommand = value;
             }
-            if (submitBtn instanceof HTMLButtonElement && label) {
-                submitBtn.textContent = label;
+            if (actionInput instanceof HTMLInputElement) actionInput.value = item?.dataset.cmdAction || "";
+            if (targetInput instanceof HTMLInputElement) targetInput.value = item?.dataset.cmdTarget || "";
+            if (submitBtn instanceof HTMLButtonElement) {
+                submitBtn.textContent = item?.dataset.cmdLabel || "No action available";
             }
             if (select instanceof HTMLSelectElement) {
-                const key = `${action}:${target}`;
-                for (const opt of select.options) {
-                    if (opt.value === key) {
-                        select.value = key;
-                        break;
-                    }
-                }
+                select.value = value;
             }
-            setFeedback("");
         }
 
         function visibleItems() {
@@ -395,11 +399,13 @@
         function openMenu(query) {
             if (!(menu instanceof HTMLElement) || !(input instanceof HTMLInputElement)) return;
             const needle = query.trim().toLowerCase();
+            const available = new Set(availableItems);
             let firstVisible = null;
             for (const item of items) {
                 const slash = (item.getAttribute("data-cmd-slash") || "").toLowerCase();
                 const label = (item.getAttribute("data-cmd-label") || "").toLowerCase();
-                const matches = !needle || slash.includes(needle) || label.includes(needle);
+                const matches = available.has(item) &&
+                    (!needle || slash.includes(needle) || label.includes(needle));
                 item.hidden = !matches;
                 item.classList.remove("is-active");
                 if (matches && !firstVisible) firstVisible = item;
@@ -417,15 +423,50 @@
         }
 
         function selectMenuItem(item) {
-            const action = item.getAttribute("data-cmd-action") || "";
-            const target = item.getAttribute("data-cmd-target") || "";
-            const label = item.getAttribute("data-cmd-label") || "";
-            const req = item.getAttribute("data-cmd-request-id") || "ui-cmd";
-            const slash = item.getAttribute("data-cmd-slash") || "";
-            applyCommand(action, target, label, req);
-            if (input instanceof HTMLInputElement) input.value = slash;
+            selectedItem = item;
+            applyCommand(item);
+            if (input instanceof HTMLInputElement) input.value = item.dataset.cmdSlash;
+            setFeedback("");
             closeMenu();
         }
+
+        syncComposer = () => {
+            const runState = runStates.get(activeRunId)?.state;
+            const stagedTasks = new Set();
+            for (const run of runStates.values()) {
+                if (run.state !== "failed" && run.state !== "cancelled") stagedTasks.add(run.task);
+            }
+            const commands = items.filter((item) => {
+                const {cmdRunStates, cmdTarget} = item.dataset;
+                return cmdRunStates ? cmdRunStates.split(" ").includes(runState) : !stagedTasks.has(cmdTarget);
+            });
+            if (commands.length === availableItems.length &&
+                commands.every((item, index) => item === availableItems[index])) return;
+            availableItems = commands;
+            const hasCommands = availableItems.length > 0;
+            if (select instanceof HTMLSelectElement) {
+                select.disabled = !hasCommands;
+                const options = hasCommands
+                    ? availableItems.map((item) => new Option(
+                        `${item.dataset.cmdSlash} — ${item.dataset.cmdLabel}`, commandValue(item)
+                    ))
+                    : [new Option("No available command", "")];
+                select.replaceChildren(...options);
+            }
+            if (input instanceof HTMLInputElement) {
+                input.disabled = !hasCommands;
+                input.placeholder = hasCommands
+                    ? "Type / for approved commands (/start, /pause, /resume, /integrate, /cancel)…"
+                    : "No approved session commands available in this state";
+                if (menu instanceof HTMLElement && !menu.hidden) openMenu(input.value);
+            }
+            if (submitBtn instanceof HTMLButtonElement) {
+                submitBtn.disabled = !hasCommands;
+                submitBtn.toggleAttribute("data-no-command", !hasCommands);
+            }
+            if (!availableItems.includes(selectedItem)) selectedItem = null;
+            applyCommand(selectedItem ?? availableItems[0]);
+        };
 
         for (const item of items) {
             item.addEventListener("click", () => {
@@ -436,13 +477,12 @@
 
         if (select instanceof HTMLSelectElement) {
             select.addEventListener("change", () => {
-                const [action, target] = select.value.split(":", 2);
-                const selected = select.options[select.selectedIndex];
-                const label = selected?.getAttribute("data-cmd-label") || selected?.textContent || "Run command";
-                const req = selected?.getAttribute("data-cmd-request-id") || "ui-cmd";
-                if (action && target) {
-                    applyCommand(action, target, label, req);
+                const item = availableItems.find((item) => commandValue(item) === select.value);
+                if (item) {
+                    selectedItem = item;
+                    applyCommand(item);
                     if (input instanceof HTMLInputElement) input.value = "";
+                    setFeedback("");
                     closeMenu();
                 }
             });
@@ -504,28 +544,19 @@
 
         composer.addEventListener("submit", (event) => {
             if (!(input instanceof HTMLInputElement)) return;
-            const raw = input.value.trim();
-            if (!raw) {
-                if (!actionInput?.value || !targetInput?.value) {
-                    event.preventDefault();
-                    setFeedback("No approved session command is available in the current state.");
-                }
-                return;
-            }
-            const normalized = raw.toLowerCase();
-            const matched = items.find((item) => {
-                const slash = (item.getAttribute("data-cmd-slash") || "").toLowerCase();
-                return slash === normalized;
-            });
-            if (!matched) {
+            const raw = input.value.trim().toLowerCase();
+            const item = raw
+                ? availableItems.find((item) => item.dataset.cmdSlash.toLowerCase() === raw)
+                : selectedItem ?? availableItems[0];
+            if (!item) {
                 event.preventDefault();
-                setFeedback(
-                    "Freeform worker chat is not supported in E5. Choose an approved task or type /start <task>, /pause, /resume, /integrate, or /cancel."
-                );
+                setFeedback(raw
+                    ? "Freeform worker chat is not supported in E5. Choose an approved task or type /start <task>, /pause, /resume, /integrate, or /cancel."
+                    : "No approved session command is available in the current state.");
                 input.focus();
                 return;
             }
-            selectMenuItem(matched);
+            applyCommand(item);
         });
     }
 
