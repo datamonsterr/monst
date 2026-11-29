@@ -1,112 +1,110 @@
 name: Codex acceptance review
 
 on:
-  workflow_call:
-    inputs:
-      allow_approval:
-        type: boolean
-        default: false
-    secrets:
-      openai_api_key:
-        required: true
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
 
 permissions: {}
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      vars.MONST_CODEX_REVIEW == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read
     outputs:
+      pr: ${{ steps.target.outputs.pr }}
       result: ${{ steps.codex.outputs.final-message }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Check out the default-branch revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
+          path: trusted
           fetch-depth: 0
           persist-credentials: false
-      - name: Select changed design evidence
-        id: images
+      - name: Resolve the PR revision from CI
+        id: target
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const {resolve} = require(process.env.GITHUB_WORKSPACE + '/trusted/.github/codex/review-context.cjs');
+            const pr = await resolve({github, context, core});
+            if (pr) core.setOutput('pr', JSON.stringify(pr));
+      - name: Check review API configuration
+        if: steps.target.outputs.pr != ''
+        id: api
         env:
-          REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
-          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          args=$(python3 scripts/codex_review_inputs.py "$REVIEW_BASE" "$RUNNER_TEMP/t3code-reference.webp")
+          if [[ -n "$OPENAI_API_KEY" ]]; then
+            printf 'configured=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf '::notice::Codex review skipped because OPENAI_API_KEY is missing\n'
+          fi
+      - name: Select changed design evidence
+        if: steps.api.outputs.configured == 'true'
+        id: images
+        working-directory: trusted
+        env:
+          REVIEW_BASE: ${{ fromJSON(steps.target.outputs.pr).baseSha }}
+          REVIEW_HEAD: ${{ fromJSON(steps.target.outputs.pr).headSha }}
+        run: |
+          evidence="$RUNNER_TEMP/monst-review-images"
+          args=$(python3 scripts/codex_review_inputs.py "$REVIEW_BASE" "$REVIEW_HEAD" "$evidence")
           printf 'args=%s\n' "$args" >> "$GITHUB_OUTPUT"
           cat .github/codex/review.md > "$RUNNER_TEMP/monst-review.md"
-          printf '\nReview head %s using git diff %s...%s and git log %s..%s.\n' \
-            "$REVIEW_HEAD" "$REVIEW_BASE" "$REVIEW_HEAD" "$REVIEW_BASE" "$REVIEW_HEAD" \
-            >> "$RUNNER_TEMP/monst-review.md"
+          printf '\nReview base %s and head %s. The screenshot path manifest is %s/paths.json.\n' \
+            "$REVIEW_BASE" "$REVIEW_HEAD" "$evidence" >> "$RUNNER_TEMP/monst-review.md"
       - name: Compare specs, tests, and screenshots
+        if: steps.api.outputs.configured == 'true'
         id: codex
         uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1
         with:
-          openai-api-key: ${{ secrets.openai_api_key }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           codex-version: '0.166.0'
           codex-args: ${{ steps.images.outputs.args }}
+          working-directory: ${{ github.workspace }}/trusted
           prompt-file: ${{ runner.temp }}/monst-review.md
-          output-schema-file: .github/codex/review.schema.json
+          output-schema-file: ${{ github.workspace }}/trusted/.github/codex/review.schema.json
           permission-profile: ':read-only'
           safety-strategy: drop-sudo
 
   publish:
     needs: review
-    if: needs.review.outputs.result != ''
+    if: needs.review.outputs.pr != '' && needs.review.outputs.result != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       checks: read
       pull-requests: write
     steps:
-      - name: Submit review for the verified commit
+      - name: Check out the default-branch revision
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Submit review for the verified revisions
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
+          REVIEWED_PR: ${{ needs.review.outputs.pr }}
           REVIEW_RESULT: ${{ needs.review.outputs.result }}
-          ALLOW_APPROVAL: ${{ inputs.allow_approval }}
+          ALLOW_APPROVAL: ${{ vars.MONST_CODEX_APPROVALS == 'true' }}
         with:
           script: |
-            const review = JSON.parse(process.env.REVIEW_RESULT);
-            if (typeof review.summary !== 'string' || !Array.isArray(review.findings)) {
-              core.setFailed('Codex returned an invalid review');
-              return;
-            }
-            const event = context.payload.pull_request;
-            const args = { ...context.repo, pull_number: event.number };
-            const {data: current} = await github.rest.pulls.get(args);
-            if (current.head.sha !== event.head.sha || current.state !== 'open') {
-              core.notice('Review skipped because the pull request changed');
-              return;
-            }
-            const findings = review.findings.map(item =>
-              `- ${item.criterion} · ${item.location} — ${item.observation}`);
-            const body = ['### Codex acceptance review', review.summary, ...findings]
-              .join('\n\n').replaceAll('@', '@\u200b').slice(0, 24000);
-            let canApprove = process.env.ALLOW_APPROVAL === 'true' &&
-              !current.draft && review.verdict === 'approve' && review.findings.length === 0;
-            if (canApprove) {
-              const files = await github.paginate(github.rest.pulls.listFiles, args);
-              const required = new Set();
-              for (const {filename} of files) {
-                if (/^(crates\/monst-ui\/|docs\/screenshots\/|tests\/e[25]\/)/.test(filename)) {
-                  required.add('browser');
-                }
-                if (filename.startsWith('apps/tauri/')) required.add('native-and-ui');
-              }
-              if (required.size > 0) {
-                const checks = await github.paginate(github.rest.checks.listForRef, {
-                  ...context.repo, ref: current.head.sha, filter: 'latest'
-                });
-                canApprove = [...required].every(name => checks.some(check =>
-                  check.name === name && check.conclusion === 'success' && check.app?.slug === 'github-actions'));
-              }
-            }
-            const payload = { ...args, body, commit_id: current.head.sha };
-            try {
-              await github.rest.pulls.createReview({ ...payload, event: canApprove ? 'APPROVE' : 'COMMENT' });
-            } catch (error) {
-              if (!canApprove || error.status !== 403) throw error;
-              core.notice('GitHub declined the approval, submitting a review comment');
-              await github.rest.pulls.createReview({ ...payload, event: 'COMMENT' });
-            }
+            const {publish} = require(process.env.GITHUB_WORKSPACE + '/trusted/.github/codex/review-context.cjs');
+            await publish({
+              github, context, core,
+              reviewed: JSON.parse(process.env.REVIEWED_PR),
+              result: JSON.parse(process.env.REVIEW_RESULT),
+              allowApproval: process.env.ALLOW_APPROVAL === 'true',
+            });

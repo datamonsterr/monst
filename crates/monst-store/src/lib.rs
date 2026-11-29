@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use monst_domain::spec::GraphError;
-use monst_proto::spec::SpecValueError;
+use monst_proto::spec::{SpecHandle, SpecId, SpecValueError};
 
 pub use markdown::{parse_document, parse_documents};
 pub use project::SpecProject;
@@ -46,6 +46,22 @@ pub enum StoreError {
     /// A requested authored change would be invalid or overwrite a file.
     #[error("{0}")]
     Create(String),
+    /// Validated Markdown was durably written, but publishing to the SQLite index failed.
+    #[error(
+        "saved {handle} ({id}) at {path}, but failed to publish the spec index ({source}); run refresh or another spec query to recover",
+        path = .path.display()
+    )]
+    PublishAfterSave {
+        /// Saved node handle.
+        handle: SpecHandle,
+        /// Saved node ULID.
+        id: SpecId,
+        /// Repository-relative path of the saved Markdown source.
+        path: PathBuf,
+        /// Underlying SQLite publish failure.
+        #[source]
+        source: Box<StoreError>,
+    },
     /// The literal search phrase cannot be searched.
     #[error("invalid spec search: {0}")]
     Query(&'static str),

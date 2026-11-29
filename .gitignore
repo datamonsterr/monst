@@ -15,15 +15,26 @@
 /*.profraw
 /*.profdata
 /lcov.info
-/*.sqlite
-/*.sqlite-wal
-/*.sqlite-shm
-/*.db
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite3-wal
+*.db-wal
+*.sqlite-shm
+*.sqlite3-shm
+*.db-shm
+*.sqlite-journal
+*.sqlite3-journal
+*.db-journal
+!**/fixtures/**/*.sqlite
+!**/fixtures/**/*.sqlite3
+!**/fixtures/**/*.db
 
 # Local environment secrets (preserve example templates)
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
 
 # Future app build targets, bundles, and dependencies
 /apps/*/target/
