@@ -37,9 +37,17 @@ class CiGateEntryPointTests(unittest.TestCase):
         self.assertNotEqual(bad_res.returncode, 0)
 
     def test_openspec_lane_executes_strict_validation(self):
-        res = self.run_gate("openspec")
-        self.assertEqual(res.returncode, 0, f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
-        self.assertIn("passed", res.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            openspec = Path(tmp) / "openspec"
+            openspec.write_text(
+                '#!/usr/bin/env bash\n[[ $# == 3 && $1 == validate && $2 == --all && $3 == --strict ]] || exit 42\n'
+                'echo "called strict OpenSpec validation"\n',
+                encoding="utf-8",
+            )
+            openspec.chmod(openspec.stat().st_mode | stat.S_IXUSR)
+            res = self.run_gate("openspec", env_overrides={"PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"})
+            self.assertEqual(res.returncode, 0, f"stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
+            self.assertIn("called strict OpenSpec validation", res.stdout)
 
     def test_browser_lane_skips_honestly_when_absent_and_runs_when_present(self):
         with tempfile.TemporaryDirectory() as tmp:

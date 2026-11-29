@@ -31,9 +31,14 @@ jobs:
         id: images
         env:
           REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           args=$(python3 scripts/codex_review_inputs.py "$REVIEW_BASE" "$RUNNER_TEMP/t3code-reference.webp")
           printf 'args=%s\n' "$args" >> "$GITHUB_OUTPUT"
+          cat .github/codex/review.md > "$RUNNER_TEMP/monst-review.md"
+          printf '\nReview head %s using git diff %s...%s and git log %s..%s.\n' \
+            "$REVIEW_HEAD" "$REVIEW_BASE" "$REVIEW_HEAD" "$REVIEW_BASE" "$REVIEW_HEAD" \
+            >> "$RUNNER_TEMP/monst-review.md"
       - name: Compare specs, tests, and screenshots
         id: codex
         uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1
@@ -41,7 +46,7 @@ jobs:
           openai-api-key: ${{ secrets.openai_api_key }}
           codex-version: '0.166.0'
           codex-args: ${{ steps.images.outputs.args }}
-          prompt-file: .github/codex/review.md
+          prompt-file: ${{ runner.temp }}/monst-review.md
           output-schema-file: .github/codex/review.schema.json
           permission-profile: ':read-only'
           safety-strategy: drop-sudo
