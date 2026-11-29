@@ -26,6 +26,7 @@ fn success(output: Output) -> String {
 
 fn failure(output: Output, phrase: &str) {
     assert!(!output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains(phrase), "{stderr}");
 }
@@ -177,4 +178,124 @@ fn new_refuses_a_symbolic_link_outside_the_project() {
         "symbolic links",
     );
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn new_task_diagnoses_open_fence_and_preserves_authored_markdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(spec(root, &["new", "epic", "E12", "Test suite"]));
+    success(spec(
+        root,
+        &[
+            "new",
+            "tech",
+            "E12.TS1",
+            "Open fence",
+            "--body",
+            "Overview\n\n```rust\nlet x = 1;",
+        ],
+    ));
+    let tech_ref = "specs/E12-test-suite/TS1-open-fence.md";
+    let tech_path = root.join(tech_ref);
+    let authored = fs::read_to_string(&tech_path).unwrap();
+    assert!(success(spec(root, &["list"])).contains("E12.TS1 [tech] Open fence"));
+
+    let output = spec(root, &["new", "task", "E12.TS1.T1", "Inside fence"]);
+    assert!(!output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains(tech_ref) && stderr.contains("unclosed fenced code block"),
+        "{stderr}"
+    );
+    assert_eq!(fs::read_to_string(&tech_path).unwrap(), authored);
+
+    fs::write(&tech_path, format!("{authored}\n```")).unwrap();
+    success(spec(root, &["new", "task", "E12.TS1.T1", "Normal task"]));
+    assert!(success(spec(root, &["list"])).contains("E12.TS1.T1 [task] Normal task"));
+}
+
+#[test]
+fn publish_failure_across_processes_keeps_committed_db_and_recovers_on_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    success(spec(root, &["new", "epic", "E12", "Test suite"]));
+    success(spec(root, &["new", "tech", "E12.TS1", "CLI assertions"]));
+
+    let db_path = root.join(".monst/spec.sqlite");
+    let run_sqlite = |sql: &str| {
+        let status = Command::new("python3")
+            .args([
+                "-c",
+                "import sqlite3, sys; conn = sqlite3.connect(sys.argv[1]); conn.executescript(sys.argv[2]); conn.close()",
+            ])
+            .arg(&db_path)
+            .arg(sql)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+
+    run_sqlite(
+        "CREATE TRIGGER reject_task_publish BEFORE INSERT ON spec_nodes
+         WHEN new.handle = 'E12.TS1.T1'
+         BEGIN SELECT RAISE(ABORT, 'forced publish failure'); END;",
+    );
+
+    let output = spec(
+        root,
+        &[
+            "new",
+            "task",
+            "E12.TS1.T1",
+            "Saved draft",
+            "--body",
+            "Recoverable CLI body",
+        ],
+    );
+    assert!(!output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let tech_ref = "specs/E12-test-suite/TS1-cli-assertions.md";
+    assert!(
+        stderr.contains("saved")
+            && stderr.contains("E12.TS1.T1")
+            && stderr.contains(tech_ref)
+            && stderr.contains("refresh"),
+        "{stderr}"
+    );
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let committed_handles: Vec<String> = runtime.block_on(async {
+        let store = monst_store::SqliteSpecStore::open(&db_path).await.unwrap();
+        store
+            .list()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|node| node.handle.to_string())
+            .collect()
+    });
+    assert_eq!(committed_handles, vec!["E12", "E12.TS1"]);
+
+    run_sqlite("DROP TRIGGER reject_task_publish;");
+
+    let list = success(spec(root, &["list"]));
+    assert!(list.contains("E12.TS1.T1 [task] Saved draft"), "{list}");
+    let show = success(spec(root, &["show", "E12.TS1.T1"]));
+    assert!(show.contains("Recoverable CLI body"), "{show}");
+    let id_line = show
+        .lines()
+        .find_map(|line| line.strip_prefix("ID "))
+        .unwrap();
+    assert!(
+        stderr.contains(id_line),
+        "expected saved ULID {id_line} in failure stderr: {stderr}"
+    );
+    let search = success(spec(root, &["search", "Recoverable CLI body"]));
+    assert_eq!(search, format!("E12.TS1.T1\tSaved draft\t{tech_ref}\n"));
 }

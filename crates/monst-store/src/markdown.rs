@@ -4,7 +4,7 @@ use std::path::Path;
 
 use monst_domain::spec::SpecGraph;
 use monst_proto::spec::{SpecHandle, SpecId, SpecKind, SpecNode};
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde::Deserialize;
 
 use crate::{StoreError, source_error};
@@ -21,6 +21,7 @@ struct Frontmatter {
 pub(crate) struct Document {
     pub(crate) nodes: Vec<SpecNode>,
     pub(crate) task_ends: HashMap<SpecId, usize>,
+    pub(crate) body_offset: usize,
 }
 
 struct Heading {
@@ -314,7 +315,11 @@ fn read_sections(
         task_ends.insert(id, offset + body.len());
     }
     nodes.insert(0, root);
-    Ok(Document { nodes, task_ends })
+    Ok(Document {
+        nodes,
+        task_ends,
+        body_offset: offset,
+    })
 }
 
 fn parent_id(
@@ -367,7 +372,10 @@ fn section_id<'a>(
     else {
         return Err(invalid());
     };
-    if label.as_ref() != "ID" || !gap.chars().all(char::is_whitespace) {
+    if !content[..range.start].chars().all(char::is_whitespace)
+        || label.as_ref() != "ID"
+        || !gap.chars().all(char::is_whitespace)
+    {
         return Err(invalid());
     }
     let id = value
@@ -388,4 +396,106 @@ pub(crate) fn authored_body(content: &str) -> &str {
         offset += line.len();
     }
     start.map_or("", |start| &content[start..end])
+}
+
+pub(crate) fn ends_with_open_fence(body: &str) -> bool {
+    let mut depth = 0usize;
+    let mut active = None::<Range<usize>>;
+    let mut last_fenced = None::<Range<usize>>;
+    for (event, range) in parser(body).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                if depth == 0 && matches!(tag, Tag::CodeBlock(CodeBlockKind::Fenced(_))) {
+                    active = Some(range);
+                }
+                depth += 1;
+            }
+            Event::End(tag) => {
+                depth -= 1;
+                if matches!(tag, TagEnd::CodeBlock)
+                    && depth == 0
+                    && let Some(mut fenced) = active.take()
+                {
+                    fenced.end = fenced.end.max(range.end);
+                    last_fenced = Some(fenced);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(range) = last_fenced else {
+        return false;
+    };
+    if !body[range.end..].trim().is_empty() {
+        return false;
+    }
+    !is_closed_fence(&body[range.start..range.end])
+}
+
+fn is_closed_fence(block: &str) -> bool {
+    let block = block.strip_suffix('\n').unwrap_or(block);
+    let block = block.strip_suffix('\r').unwrap_or(block);
+    let Some((first, rest)) = block.split_once('\n') else {
+        return false;
+    };
+    let Some((fence_char, open_len, _)) = parse_fence_prefix(first.trim_end_matches('\r')) else {
+        return false;
+    };
+    let last = rest
+        .rsplit('\n')
+        .next()
+        .unwrap_or(rest)
+        .trim_end_matches('\r');
+    let Some((close_char, close_len, tail)) = parse_fence_prefix(last) else {
+        return false;
+    };
+    close_char == fence_char
+        && close_len >= open_len
+        && tail.bytes().all(|byte| matches!(byte, b' ' | b'\t'))
+}
+
+fn parse_fence_prefix(line: &str) -> Option<(u8, usize, &str)> {
+    let indent = line
+        .bytes()
+        .take(3)
+        .take_while(|byte| *byte == b' ')
+        .count();
+    let after_indent = &line[indent..];
+    let fence_char = *after_indent.as_bytes().first()?;
+    if !matches!(fence_char, b'`' | b'~') {
+        return None;
+    }
+    let len = after_indent
+        .bytes()
+        .take_while(|byte| *byte == fence_char)
+        .count();
+    if len < 3 {
+        return None;
+    }
+    Some((fence_char, len, &after_indent[len..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ends_with_open_fence;
+
+    #[test]
+    fn detects_only_top_level_unclosed_fenced_code_blocks_at_eof() {
+        assert!(ends_with_open_fence("# Title\n\n```rust\nlet x = 1;"));
+        assert!(ends_with_open_fence("# Title\n\n~~~\nhello\n\n"));
+        assert!(ends_with_open_fence("# Title\n\n````md\n```\n"));
+        assert!(ends_with_open_fence(
+            "# Title\r\n\r\n```rust\r\nlet x = 1;\r\n"
+        ));
+        assert!(!ends_with_open_fence(
+            "# Title\n\n```rust\nlet x = 1;\n```\n\n"
+        ));
+        assert!(!ends_with_open_fence(
+            "# Title\r\n\r\n```rust\r\nlet x = 1;\r\n```\r\n"
+        ));
+        assert!(!ends_with_open_fence("# Title\n\n> ```rust\n> let x = 1;"));
+        assert!(!ends_with_open_fence(
+            "# Title\n\n- item\n\n  ```rust\n  let x = 1;"
+        ));
+    }
 }
