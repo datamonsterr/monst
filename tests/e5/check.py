@@ -133,6 +133,7 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 sidebar.locator(".work-thread-link", has_text="Session controls").click()
                 expect(page.locator("h1")).to_contain_text("Session controls")
                 stream = page.locator("[data-conversation-stream]")
+                expect(stream.get_by_text("Session controls", exact=True)).to_have_count(0)
                 expect(stream).to_contain_text("Resumed from the saved checkpoint on local-maple")
                 expect(stream).to_contain_text("Verification unavailable")
                 expect(stream).to_contain_text("Decision · Event sequence")
@@ -155,6 +156,7 @@ def check_e5(monstd, browser_name, executable, screenshots, axe_script):
                 # - Freeform chat is rejected inline
                 # - Explicit /pause or button submit executes the real typed command
                 composer_input = page.locator("[data-composer-input]")
+                expect(composer_input).to_have_attribute("placeholder", "Type / for approved commands")
                 before_url = page.url
                 composer_input.focus()
                 composer_input.press("Enter")

@@ -130,11 +130,6 @@
     border-color: var(--line-strong);
     color: var(--teal-deep);
 }
-.chat-turn-title {
-    font-weight: 670;
-    font-size: .98rem;
-    color: var(--ink);
-}
 .chat-turn-tags {
     display: flex;
     flex-wrap: wrap;

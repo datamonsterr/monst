@@ -456,7 +456,7 @@
             if (input instanceof HTMLInputElement) {
                 input.disabled = !hasCommands;
                 input.placeholder = hasCommands
-                    ? "Type / for approved commands (/start, /pause, /resume, /integrate, /cancel)…"
+                    ? "Type / for approved commands"
                     : "No approved session commands available in this state";
                 if (menu instanceof HTMLElement && !menu.hidden) openMenu(input.value);
             }

@@ -401,7 +401,6 @@ fn ConversationRunStream(
                     a { class: "mono", href: "{spec_href}", "{run.spec_id}" }
                     span { class: "mono", "rev {short_sha(run.revision.as_str())}" }
                 }
-                p { class: "chat-turn-title", "{run.title}" }
                 if let Some(summary) = &task_summary {
                     if !summary.dependencies.is_empty() || !summary.conflicts.is_empty() {
                         div { class: "chat-turn-tags mono",
@@ -440,12 +439,8 @@ fn ConversationRunStream(
                 }
             }
             footer { class: "chat-stream-foot",
-                span { class: "work-row-sub",
-                    if online {
-                        "Showing ordered session activity tail."
-                    } else {
-                        "Stream paused offline at last confirmed state."
-                    }
+                if !online {
+                    span { class: "work-row-sub", "Stream paused offline at last confirmed state." }
                 }
                 a { href: "{run_href}", "Open full run ledger & decisions →" }
             }
@@ -465,7 +460,6 @@ fn ConversationTaskBrief(project_id: String, task: TaskSummary) -> Element {
                     a { class: "mono", href: "{spec_href}", "{task.spec_id}" }
                     span { class: "mono", "rev {short_sha(task.revision.as_str())}" }
                 }
-                p { class: "chat-turn-title", "{task.title}" }
                 if !task.dependencies.is_empty() || !task.conflicts.is_empty() {
                     div { class: "chat-turn-tags mono",
                         if !task.dependencies.is_empty() {
@@ -686,7 +680,7 @@ fn WorkComposer(
                         aria_autocomplete: "list",
                         autocomplete: "off",
                         placeholder: if has_commands {
-                            "Type / for approved commands (/start, /pause, /resume, /integrate, /cancel)…"
+                            "Type / for approved commands"
                         } else {
                             "No approved session commands available in this state"
                         },
