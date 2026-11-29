@@ -236,6 +236,7 @@
     width: min(100%, 56rem);
     margin-inline: auto;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .5rem;
     padding: .65rem .8rem;
     border: 1px solid var(--line-strong);

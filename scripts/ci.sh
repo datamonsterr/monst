@@ -38,7 +38,7 @@ run_lint() {
 run_build() {
     printf '\n==> Workspace build and fuzz compile check\n'
     cargo build --locked --workspace --all-targets --all-features
-    cargo check --manifest-path fuzz/Cargo.toml --locked
+    cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir "${CARGO_TARGET_DIR:-target}"
 }
 
 run_test() {
