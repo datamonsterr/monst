@@ -7,6 +7,7 @@ use std::{net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
+use monst_daemon::sessions::{SessionAccess, SessionRuntime};
 use monst_store::SpecProject;
 use monst_trace::{GitRepository, TraceStore};
 
@@ -21,6 +22,9 @@ struct Arguments {
     /// Address for the local spec viewer.
     #[arg(long, default_value = "127.0.0.1:7824")]
     listen: SocketAddr,
+    /// Owner-managed configuration for approved Monstrator sessions.
+    #[arg(long)]
+    sessions: Option<PathBuf>,
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -48,7 +52,7 @@ async fn main() -> Result<()> {
             let trace = open_trace(&repository).await?;
             Ok(monst_mcp::serve_stdio(project, trace, repository).await?)
         }
-        None => serve(project, repository, arguments.listen).await,
+        None => serve(project, repository, arguments.listen, arguments.sessions).await,
     }
 }
 
@@ -58,21 +62,68 @@ async fn open_trace(repository: &GitRepository) -> Result<TraceStore> {
     Ok(TraceStore::open(&metadata.join("monst-trace.sqlite")).await?)
 }
 
-async fn serve(project: SpecProject, repository: GitRepository, listen: SocketAddr) -> Result<()> {
+async fn serve(
+    project: SpecProject,
+    repository: GitRepository,
+    listen: SocketAddr,
+    sessions: Option<PathBuf>,
+) -> Result<()> {
     ensure!(
         listen.ip().is_loopback(),
         "the local viewer requires a loopback listen address"
     );
     let trace = open_trace(&repository).await?;
-    let project_data = spec_commands::refresh(&project, &trace, repository).await?;
+    let mut project_data = spec_commands::refresh(&project, &trace, repository).await?;
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .context("bind the local viewer")?;
-    eprintln!("Monst is ready at http://{}", listener.local_addr()?);
-    axum::serve(listener, spec_viewer::router(project, trace, project_data))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await
-        .context("serve the local viewer")
+    let address = listener.local_addr()?;
+    let mut session_navigation = None;
+    let runtime = if let Some(path) = sessions {
+        let runtime = SessionRuntime::open(path).await?;
+        let access = SessionAccess::read(project_data.id.parse()?);
+        project_data.work_available = runtime.snapshot(&access).await.is_ok();
+        if project_data.work_available {
+            session_navigation = Some((runtime.clone(), access));
+        }
+        Some(runtime)
+    } else {
+        None
+    };
+    let mut router = spec_viewer::router(project, trace, project_data, session_navigation);
+    if let Some(runtime) = &runtime {
+        router = router.merge(runtime.router(address)?);
+    }
+    eprintln!("Monst is ready at http://{address}");
+    let shutdown_runtime = runtime.clone();
+    let result = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        if let Some(runtime) = shutdown_runtime {
+            runtime.shutdown().await;
+        }
+    })
+    .await
+    .context("serve the local workspace");
+    if let Some(runtime) = runtime {
+        runtime.shutdown().await;
+    }
+    result
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    if let Ok(mut terminate) =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {},
+            _ = terminate.recv() => {},
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

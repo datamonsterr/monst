@@ -7,3 +7,18 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+monst-harness = { path = "../monst-harness" }
+monst-proto = { path = "../monst-proto" }
+monst-store = { path = "../monst-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "process", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+ulid = "3"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", features = ["process", "signal"] }

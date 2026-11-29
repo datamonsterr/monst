@@ -7,8 +7,10 @@ mod tree;
 use std::{collections::BTreeMap, rc::Rc};
 
 use dioxus::prelude::*;
+use monst_proto::sessions::SessionRun;
 
 use crate::shell::{NavLink, PageShell, ShellProject, render_document_with_styles};
+use crate::work;
 
 pub const STYLESHEET_PATH: &str = "/assets/specs.css";
 
@@ -101,6 +103,7 @@ pub struct Project {
     pub id: String,
     pub name: String,
     pub revision: Option<String>,
+    pub work_available: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -243,6 +246,17 @@ pub fn render_projects(project: &Project, count: usize) -> String {
 /// Render a shareable read-only view from the supplied graph and evidence.
 #[must_use]
 pub fn render(project: Project, nodes: Vec<Node>, screen: Screen) -> String {
+    render_with_session_navigation(project, nodes, screen, None)
+}
+
+/// Render the spec workspace with the current project's runs in the handset drawer.
+#[must_use]
+pub fn render_with_session_navigation(
+    project: Project,
+    nodes: Vec<Node>,
+    screen: Screen,
+    runs: Option<Vec<SessionRun>>,
+) -> String {
     let catalog = Rc::new(Catalog::new(project, nodes));
     let title = match &screen {
         Screen::Detail { id, .. } => catalog
@@ -252,17 +266,21 @@ pub fn render(project: Project, nodes: Vec<Node>, screen: Screen) -> String {
         Screen::Browse { .. } => "Specs",
         Screen::Error { title, .. } => title,
     };
+    let mut stylesheets = vec![STYLESHEET_PATH];
+    if runs.is_some() {
+        stylesheets.push(work::STYLESHEET_PATH);
+    }
     render_document_with_styles(
         &format!("{title} · Monst"),
-        &[STYLESHEET_PATH],
+        &stylesheets,
         rsx! {
-            Workspace { catalog, screen }
+            Workspace { catalog, screen, runs }
         },
     )
 }
 
 #[component]
-fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
+fn Workspace(catalog: Rc<Catalog>, screen: Screen, runs: Option<Vec<SessionRun>>) -> Element {
     let base = catalog.specs_href();
     let search_href = format!("/projects/{}/search", catalog.project.id);
     let (active, query) = match &screen {
@@ -272,16 +290,24 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
         Screen::Error { .. } => (None, String::new()),
     };
     let search_active = matches!(screen, Screen::Search { .. });
+    let mut nav = vec![NavLink {
+        label: "Specs".to_owned(),
+        href: base.clone(),
+        active: !search_active,
+    }];
+    let mobile_destinations = if catalog.project.work_available {
+        let [work, sessions, accounts] = work::destinations(&catalog.project.id, None);
+        nav.push(work);
+        vec![sessions, accounts]
+    } else {
+        Vec::new()
+    };
     let status = ShellProject {
         name: catalog.project.name.clone(),
         search_href,
         query,
         online: true,
-        nav: vec![NavLink {
-            label: "Specs".to_owned(),
-            href: base.clone(),
-            active: !search_active,
-        }],
+        nav,
     };
     let inspector = match &screen {
         Screen::Detail { id, evidence, .. } => catalog.node(id).map(|node| {
@@ -289,10 +315,19 @@ fn Workspace(catalog: Rc<Catalog>, screen: Screen) -> Element {
         }),
         _ => None,
     };
+    let outline = rsx! { tree::Outline { catalog: catalog.clone(), active } };
+    let drawer_content = runs.as_ref().map(|runs| {
+        rsx! {
+            {work::project_sessions(&catalog.project.name, &catalog.project.id, runs, None, None)}
+            {outline.clone()}
+        }
+    });
     rsx! {
         PageShell {
             project: Some(status),
-            rail: rsx! { tree::Outline { catalog: catalog.clone(), active } },
+            rail: outline,
+            mobile_destinations,
+            drawer_content,
             search_active,
             inspector,
             match screen {

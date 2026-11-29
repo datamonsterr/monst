@@ -29,70 +29,78 @@ The architecture and the t3code layout references are available here. [Monst arc
 
 ### Desktop
 
-Use a compact toolbar about 46 px high for the project switcher, search,
-connection and, when available, **Needs review** and the active device or
-organization. The left rail groups project views by the work they support.
-**Specs** opens the tree. **Plan**, **Evidence**, **Work**, **Operations**,
-**Design**, and **Infrastructure** open their respective hubs as they ship.
+Use a compact toolbar about 46 px high for the sidebar toggle, project switcher,
+search, connection and, when available, **Needs review** and the active device or
+organization. The collapsible left feature sidebar groups project views vertically
+by the work they support (**Specs**, **Work**, **Sessions**, **Accounts**, and later
+hubs as they ship) above the contextual outline or fleet session switcher.
 **Project settings** groups skills, routing, accounts, secrets, audit and
 integrations. The project switcher or global settings expose Projects,
 Portfolio, Devices and Cloud.
 
-Use 224–272 px for the rail and 240–320 px for the inspector at full width.
-Give the rest to the reading area and keep spec prose around 65–75 characters
-per line. At 800–1199 px the inspector can move below the content or open as a
-drawer. Below 800 px use the handset pattern.
+Use 224–272 px for the expanded left sidebar (collapsing to a 52 px icon rail
+on desktop via the toolbar toggle or `Ctrl+B`/`Cmd+B`) and 240–320 px for the
+collapsible right inspector at full width. Give the rest to the reading or
+conversation area and keep spec prose around 65–75 characters per line. At
+800–1199 px the inspector can move below the content or collapse cleanly. Below
+800 px use the handset pattern.
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◈ Acme Checkout       Search specs                         Local daemon │
+│ ◧ ◈ Acme Checkout      Search specs                         Local daemon │
 ├──────────────────┬───────────────────────────────────┬───────────────────┤
-│ Specs    Work    │ Payment retries                   │ Details           │
-│ ▾ Checkout       │ E3.TS2.T7 · Approved              │ Revision 4        │
-│   ▾ Payment      │ Overview   Links   Timeline       │ Source            │
-│     Payment retries                                  │ Verification      │
-│     Receipts     │ Preserve the order through a      │ Last evaluated    │
-│                  │ transient payment error.          │ revision 3        │
+│ ☰ Specs          │ Payment retries                   │ Details    [Hide] │
+│ ◉ Work           │ E3.TS2.T7 · Approved              │ Revision 4        │
+│ ▤ Sessions       │ Overview   Links   Timeline       │ Source            │
+│ ⚷ Accounts       │                                   │ Verification      │
+│ ───────────────  │ Preserve the order through a      │ Last evaluated    │
+│ ▾ Checkout       │ transient payment error.          │ revision 3        │
+│   ▾ Payment      │                                   │                   │
+│     Payment retries                                  │                   │
 └──────────────────┴───────────────────────────────────┴───────────────────┘
 ```
 
-The outline keeps its scroll and expansion state while the center changes.
+The outline keeps its scroll and expansion state while the center changes, and
+the icon rail keeps all primary feature routes reachable when collapsed.
 The inspector shows one identified selection and its actions and evidence.
 Opening an object as the main page preserves a path back to the originating
-list. An inspector that opens as a drawer has a visible **Details** action.
+list. A collapsed inspector has a visible **Run context** / **Details** toggle.
 Wide review, graph, matrix and diff surfaces can claim the main area without
 disturbing the project rail.
 
 ### Handset
 
-Use a single scroll column with a fixed navigation bar above the bottom safe
-area. Keep currently available main destinations, **Search** and **Menu**
-reachable from this bar. **Menu** opens a large scrolling sheet with the
-project switcher, connection, and the relevant expandable project, spec or
-work navigation. The handset toolbar omits the desktop project and search
-controls. Each screen keeps one useful heading and any necessary local
-actions.
+Use a single scroll column above a compact, dark bottom bar. Give every
+available primary workspace view a named touch target in the bar, including
+**Specs**, **Work**, **Sessions** and **Accounts** as they become available.
+Indicate the current view and keep **Search** and **Menu** reachable from the
+bar. Reserve room for the bar and the handset safe area below the page content
+and command composer. Each screen starts with its own heading and local
+actions. Run context or selection details use an accessible disclosure.
 
-Project-grouped session lists use nearly all the height above the bottom
-bar. Keep project groups expandable and row targets at least 44 px tall.
+**Menu** opens a nearly full-height modal with the project switcher, connection
+status and available fleet sessions. The Specs workspace also includes its
+outline. Group sessions under expandable project names and let the drawer
+contents scroll independently with **Close** always within reach. Set initial
+focus to **Close**, keep keyboard focus inside the drawer while open, and return
+focus to **Menu** on dismissal. Give bar controls and drawer rows touch targets
+at least 44 × 44 px.
 Where available, **Needs review** jumps to pending human decisions. Opening a
 criterion, run or inspector item opens its detail. Back restores the
-originating list filters, scroll and focus. Keep contextual primary actions
-above the fixed navigation.
+originating list filters, scroll and focus.
 
 ```text
-┌──────────────────────────────┐   ┌──────────────────────────────┐
-│ Work                         │   │ Acme Checkout          Close │
-│ ▾ Acme Checkout              │   │ All projects    Local daemon │
-│   Payment retries            │   │ Specs    Work                │
-│   Waiting for review         │   │ ▾ Checkout                   │
-│   Receipts                   │   │   ▾ Payment                  │
-│   Running                    │   │     Payment retries          │
-│ ▸ River Store                │   │     Receipts                 │
-│                              │   │                              │
-├──────────────────────────────┤   │                              │
-│ Specs  Work  Search  Menu    │   │                              │
-└──────────────────────────────┘   └──────────────────────────────┘
+┌───────────────────────────────────────────────┐   ┌──────────────────────────────┐
+│ Session controls                [Running]     │   │ Project menu          Close  │
+│                                               │   ├──────────────────────────────┤
+│                                               │   │ All projects          Daemon │
+│ ▸ Worker output & events                      │   │ Sessions                     │
+│                                               │   │ ▾ Monst                      │
+│ [ / command composer                      ]   │   │   Session controls           │
+│ [ Run context & controls                 ▾ ]  │   │   Daemon event contract      │
+├───────────────────────────────────────────────┤   │   …                          │
+│ Specs  Work  Sessions  Accounts  Search  Menu │   │                              │
+└───────────────────────────────────────────────┘   └──────────────────────────────┘
 ```
 
 On a handset a state matrix shows the selected state’s ordered events, an evidence table becomes one card per record, and a comparison uses one pane at a time with a paired row or a before/after toggle. All can still be read in a linear order. Choose columns or filters explicitly where truncating would hide information such as a plan removal or an evidence source.
@@ -193,7 +201,7 @@ Timeout        Undefined → Open gap
 
 | Surface and route | Composition and boundary | Actions and permissions |
 | --- | --- | --- |
-| Live graph · M5, paired phone M8 · `/projects/:projectId/work?view=graph&task=` | `LiveWork` gives each spec node its worker or waiting state, current checkpoint, both progress measures, spend, model and sanitized account label. Dependency edges and traced-file conflicts have separate labels. A node can show waiting for the scheduler, overseer or a human. Handset defaults to the accessible list and offers a graph toggle. | Read selects nodes, filters and follows the run or blocker. Operate runs opens session start or controls from an authorized node. |
+| Live work · M5, paired phone M8 · `/projects/:projectId/work?view=session\|list\|graph&task=&inspect=` | `LiveWork` defaults to a conversation-first session workbench: a Fleet session switcher in the left sidebar, a scrollable activity/output stream in the center, a bottom contextual command composer issuing typed approved-work daemon commands (`/start`, `/pause`, `/resume`, `/integrate`, `/cancel`; freeform chat is disabled in E5), and a collapsible right run context/controls panel (accessible disclosure on handset). **List** and **Graph** views remain in the view switcher with dependency and traced-file conflict edges, claimed vs verified counts, spend, model and sanitized account label. | Read selects runs, tasks, and views without losing route context. Operate runs issues typed approved-work commands from the composer, inspector controls, or graph/list rows while preserving approval constraints. |
 | Sessions · M5, remote M8 · `/projects/:projectId/sessions`, `/projects/:projectId/sessions/new?spec=`, `/projects/:projectId/sessions/:sessionId` | `SessionView` lists current sessions and history. `SessionStart` reviews approved task and revision, daemon, worktree intent, permission profile and available route. `SessionControls` shows queued, running, pausing, paused, resuming, ended or failed from the daemon. Handset uses a short confirmation with project and daemon repeated. | Operate runs starts the session on the daemon, requests pause, and resumes from the last durable snapshot when available. A pending pause stays visible until acknowledged. Offer the applicable revision and checkpoint on resume. Show conflicts or changed policy before submission. |
 | Run details · M5 · `/projects/:projectId/runs/:runId` | `RunDetail` places claimed and verified counters beside checkpoint, output, worktree, routing and wait reason. Decisions ledger links to ADRs and scoped shared-module decisions. Handset reads summary, checkpoints and output in that order, with a pauseable stream. | Read inspects authorized run events and decisions. Operate runs follows session controls and can see eligible failover choices where policy permits. |
 | Checkpoint and failover · M5 · `/projects/:projectId/runs/:runId/checkpoints/:checkpointId` | `CheckpointDetail` shows plan source, criterion IDs, claimed result, last durable snapshot commit and recovery event. Flag a checkpoint with no criterion as **No linked criterion**. A failover row identifies the prior and new route, reason, and snapshot used in a readable sequence. | Read opens criterion, decision or permitted commit. Operate runs requests recovery from a valid snapshot through the parent session. Snapshot capture and automatic account failover are daemon events. |
@@ -292,7 +300,7 @@ The M2 viewer uses Dioxus 0.7 server rendering with native HTML links and a loca
 
 | Boundary | Responsibility |
 | --- | --- |
-| Dioxus route and shell | `AppShell`, `ProjectRail`, `HandsetShell`, `ContextInspector`, `ReviewQueue`, and route-level error/loading/connection presenters. The shared shell owns the dark palette, toolbar density, fixed handset bar and project menu. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset route. |
+| Dioxus route and shell | `AppShell`, collapsible `FeatureSidebar` (desktop icon rail on collapse), `HandsetShell`, collapsible `ContextInspector` (handset disclosure), `ReviewQueue`, and route-level error/loading/connection presenters. The shared shell owns the dark palette, toolbar density, handset bottom bar and accessible project drawer. A route maps typed data to its screen. The inspector reuses the selected resource’s detail component in a side panel or a handset disclosure. |
 | Client to daemon or Cloud | Share `monst-proto` types. HTTP reads and commands and WebSocket event updates use the typed API. The data layer handles canonical routes, snapshots, event gaps and reconciliation. Services own permissions, stored audit, graph/evidence state, queues, sessions, secret reads, and verdict redaction. |
 | Dioxus graph and `monst-ui-graph` | `DependencyView`, `LiveWork`, and `InfraTopology` own typed selections, state, readable list and controls. The wrapper uses Cytoscape.js with ELK through wasm-bindgen to measure, lay out, draw, hit-test, pan and zoom. The wrapper accepts authorized node and edge IDs, labels and styles and returns selected IDs and viewport events. Derive both graph and list from the same data. Wrapper failure leaves the list and navigation available. |
 | Editor, visual artifacts and comparisons | Dioxus owns draft state, pin list, viewport controls, annotation records, comparison rows and review flow. The design frame isolates artifact rendering and only emits allowed selection events. Artifact content has no direct access to privileged shell or daemon commands. Infrastructure change lists and textual state matrices remain ordinary UI. |

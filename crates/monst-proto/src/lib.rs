@@ -2,4 +2,5 @@
 
 #![deny(missing_docs)]
 
+pub mod sessions;
 pub mod spec;

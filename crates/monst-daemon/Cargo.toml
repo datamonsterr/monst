@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+default-run = "monstd"
+
 [lints]
 workspace = true
 
@@ -12,14 +14,31 @@ workspace = true
 name = "monstd"
 path = "src/main.rs"
 
+[[bin]]
+name = "monstd-sessions"
+path = "src/bin/monstd_sessions.rs"
+
 [dependencies]
 anyhow = "1"
-axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio", "ws"] }
 clap = { version = "4", features = ["derive"] }
+monst-harness = { path = "../monst-harness" }
+monst-orchestrator = { path = "../monst-orchestrator" }
+monst-plugin-host = { path = "../monst-plugin-host" }
 monst-mcp = { path = "../monst-mcp" }
 monst-proto = { path = "../monst-proto" }
 monst-store = { path = "../monst-store" }
 monst-trace = { path = "../monst-trace" }
 monst-ui = { path = "../monst-ui" }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+http-body-util = "0.1"
+tempfile = "3"
+tokio-tungstenite = "0.29"
+tower = "0.5"

@@ -369,18 +369,30 @@ def check_browser(binary, project, revision, engine, executable, screenshots, ax
             )
             handset.on("pageerror", lambda error: errors.append(str(error)))
             handset.on("request", lambda request: external.append(request.url) if not request.url.startswith(homepage) else None)
+            handset.goto(homepage)
+            expect(handset.locator(".app-topbar")).to_be_visible()
+            expect(handset.get_by_role("navigation", name="Views", exact=True)).to_have_count(0)
             handset.goto(url)
             expect(handset.get_by_role("heading", name="Check Git trailers")).to_be_visible()
             assert handset.get_by_role("searchbox").count() == 0
             assert handset.get_by_role("navigation", name="Project navigation").count() == 0
             views = handset.get_by_role("navigation", name="Views", exact=True)
-            bounds = views.bounding_box()
-            assert bounds["y"] + bounds["height"] == 844
+            expect(views).to_be_visible()
+            expect(handset.locator(".app-topbar")).to_be_hidden()
             assert handset.locator("html").evaluate("(html) => getComputedStyle(html).colorScheme") == "dark"
+            assert views.get_by_role("link").all_text_contents() == ["Specs", "Search"]
+            nav_bounds = views.bounding_box()
+            assert nav_bounds["y"] + nav_bounds["height"] == 844 and nav_bounds["height"] <= 60
+            specs_link = views.get_by_role("link", name="Specs", exact=True)
+            search_link = views.get_by_role("link", name="Search", exact=True)
             menu = views.get_by_role("button", name="Menu", exact=True)
-            assert menu.bounding_box()["height"] >= 44
+            expect(specs_link).to_have_attribute("aria-current", "page")
+            for target in (specs_link, search_link, menu):
+                bounds = target.bounding_box()
+                assert bounds["height"] >= 44 and bounds["width"] >= 44, bounds
             review_screen(handset, "spec-handset")
-            menu.click()
+            menu.focus()
+            handset.keyboard.press("Enter")
             sheet = handset.get_by_role("dialog")
             expect(sheet).to_be_visible()
             expect(sheet.get_by_role("button", name="Close menu")).to_be_focused()
@@ -388,17 +400,22 @@ def check_browser(binary, project, revision, engine, executable, screenshots, ax
             expect(sheet.get_by_role("link", name="All projects")).to_be_visible()
             expect(sheet.get_by_role("link", name="E2.TS1.T1.AC1 Validate the trailer")).to_be_visible()
             review_screen(handset, "spec-handset-menu")
+            for key in ("Shift+Tab", "Tab"):
+                handset.keyboard.press(key)
+                assert sheet.evaluate("(dialog) => dialog.contains(document.activeElement)")
             handset.keyboard.press("Escape")
             expect(sheet).to_have_count(0)
             expect(menu).to_be_focused()
+            expect(menu).to_have_attribute("aria-expanded", "false")
             menu.click()
             sheet.get_by_role("button", name="Close menu").click()
             expect(menu).to_be_focused()
-            views.get_by_role("link", name="Search", exact=True).click()
+            search_link.click()
             expect(handset.get_by_role("heading", name="Search specs")).to_be_visible()
-            expect(views.get_by_role("link", name="Search", exact=True)).to_have_attribute("aria-current", "page")
+            expect(search_link).to_have_attribute("aria-current", "page")
             expect(handset.get_by_role("searchbox", name="Query")).to_be_visible()
-            views.get_by_role("link", name="Specs", exact=True).click()
+            specs_link.click()
+            expect(handset).to_have_url(specs)
             handset.get_by_role("link", name="Graph", exact=True).click()
             expect(handset.get_by_role("region", name="Spec graph")).to_be_visible()
             handset.goto(url + "/links")

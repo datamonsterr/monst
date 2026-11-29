@@ -131,6 +131,7 @@ pub(crate) async fn refresh(
         id: "local".to_owned(),
         name: name.to_owned(),
         revision,
+        work_available: false,
     })
 }
 

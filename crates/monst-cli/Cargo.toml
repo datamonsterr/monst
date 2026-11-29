@@ -7,10 +7,19 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1"
+bytes = "1"
 clap = { version = "4", features = ["derive"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 monst-proto.workspace = true
 monst-store = { path = "../monst-store" }
-tokio = { version = "1", features = ["macros", "rt"] }
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt", "signal", "time"] }
+tokio-tungstenite = "0.29"
 
 [dev-dependencies]
 insta = { version = "1", default-features = false }
