@@ -199,20 +199,31 @@ export function isWideViewport() {
   return globalThis.matchMedia?.("(min-width: 1200px)")?.matches ?? true;
 }
 
+export function onDesktopViewport(callback) {
+  globalThis.matchMedia?.("(max-width: 1023px)").addEventListener("change", event => {
+    if (!event.matches) callback();
+  });
+}
+
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", event => {
+    const drawer = document.getElementById("session-drawer");
+    if (!drawer) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      document.getElementById("session-drawer-close").click();
+      return;
+    }
     if (event.key !== "Tab") return;
-    const sheet = document.querySelector("#workspace-sidebar.is-sheet-open");
-    if (!sheet) return;
     const selector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
-    const focusables = [...sheet.querySelectorAll(selector)].filter(el => el.offsetParent !== null);
+    const focusables = [...drawer.querySelectorAll(selector)].filter(el => el.offsetParent !== null);
     if (focusables.length === 0) return;
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+    if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+    } else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {
       event.preventDefault();
       first.focus();
     }

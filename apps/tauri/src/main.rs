@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use dioxus::{dioxus_core::spawn_forever, prelude::*};
 use serde_json::{Value, json};
@@ -22,6 +22,8 @@ extern "C" {
     fn display_time(seconds: f64) -> String;
     #[wasm_bindgen(js_name = isWideViewport)]
     fn is_wide_viewport() -> bool;
+    #[wasm_bindgen(js_name = onDesktopViewport)]
+    fn on_desktop_viewport(callback: &Closure<dyn FnMut()>);
 }
 
 #[derive(Default)]
@@ -45,7 +47,7 @@ struct Model {
     page: Page,
     filter: String,
     graph: bool,
-    views: bool,
+    drawer_open: bool,
     sidebar_collapsed: bool,
     project_collapsed: bool,
     detail_return: Option<(f64, String)>,
@@ -75,11 +77,25 @@ fn App() -> Element {
     let receive_link = use_callback(move |()| {
         spawn(approve_link(model));
     });
+    let dismiss_drawer = use_callback(move |()| {
+        if model.read().drawer_open {
+            let heading = if model.read().detail.is_null() {
+                "workspace-heading"
+            } else {
+                "detail-heading"
+            };
+            model.write().drawer_open = false;
+            restore_scroll(remember_scroll(), heading);
+        }
+    });
     use_future(move || async move {
         model.write().preview = preview();
         restore(model).await;
         let listener = Closure::<dyn FnMut()>::new(move || receive_link.call(()));
         on_remote_link(&listener);
+        listener.forget();
+        let listener = Closure::<dyn FnMut()>::new(move || dismiss_drawer.call(()));
+        on_desktop_viewport(&listener);
         listener.forget();
         approve_link(model).await;
     });
@@ -100,6 +116,9 @@ fn App() -> Element {
     if paired {
         shell_classes.push_str(" paired");
     }
+    if show_sidebar {
+        shell_classes.push_str(" workspace-ready");
+    }
     if show_sidebar && data.sidebar_collapsed {
         shell_classes.push_str(" sidebar-collapsed");
     }
@@ -108,23 +127,10 @@ fn App() -> Element {
     }
 
     rsx! {
-        a { class: "skip", href: "#main-content", "Skip to content" }
+        a { class: "skip", href: "#main-content", inert: data.drawer_open.then_some(""), "Skip to content" }
         div { class: "{shell_classes}",
-            header { class: "app-topbar", inert: data.views.then_some(""),
+            header { class: "app-topbar", inert: data.drawer_open.then_some(""),
                 div { class: "topbar-left",
-                    if show_sidebar {
-                        button {
-                            id: "sidebar-sheet-toggle",
-                            class: "sheet-toggle",
-                            r#type: "button",
-                            aria_label: "Open navigation",
-                            aria_expanded: "{data.views}",
-                            aria_controls: "workspace-sidebar",
-                            onclick: move |_| open_sheet(model),
-                            IconMenu {}
-                            span { class: "sheet-toggle-label", "Menu" }
-                        }
-                    }
                     span { class: "brand",
                         MonstMark {}
                         span { "Monst" }
@@ -147,16 +153,9 @@ fn App() -> Element {
                 }
             }
             if show_sidebar {
-                if data.views {
-                    div {
-                        class: "sheet-backdrop",
-                        aria_hidden: "true",
-                        onclick: move |_| close_sheet(model),
-                    }
-                }
-                FeatureSidebar { model, connection: connection.to_owned() }
+                FeatureSidebar { model }
             }
-            main { id: "main-content", class: "workspace-main", inert: data.views.then_some(""),
+            main { id: "main-content", class: "workspace-main", inert: data.drawer_open.then_some(""),
                 if !data.message.is_empty() {
                     div { class: "notice", role: "status", "{data.message}" }
                 }
@@ -188,9 +187,12 @@ fn App() -> Element {
                         },
                         header { class: "workspace-header",
                             div { class: "workspace-title-group",
-                                h1 { "{title}" }
+                                h1 { id: "workspace-heading", tabindex: "-1", "{title}" }
                                 if let Some(project_label) = non_empty_str(&data.snapshot, "project_label") {
-                                    span { class: "workspace-scope", "{project_label}" }
+                                    span {
+                                        class: if data.page == Page::Review { "workspace-scope" } else { "workspace-scope desktop-workspace-scope" },
+                                        "{project_label}"
+                                    }
                                 }
                             }
                             if data.page != Page::Devices {
@@ -199,8 +201,12 @@ fn App() -> Element {
                                 }
                             }
                         }
-                        if !data.online && !data.loading && data.message.is_empty() {
-                            p { class: "offline-banner", role: "status", "{connection} — cached view is read-only until reconnected." }
+                        if !data.online && !data.loading {
+                            p {
+                                class: if data.message.is_empty() { "offline-banner" } else { "offline-banner handset-status" },
+                                role: "status",
+                                "{connection} — cached view is read-only until reconnected."
+                            }
                         }
                         if !data.pending.is_null() {
                             PendingBanner { model }
@@ -215,6 +221,17 @@ fn App() -> Element {
             }
             if show_detail {
                 DetailInspector { model, confirmed: confirmed.clone(), connection: connection.to_owned() }
+            }
+            if show_sidebar {
+                HandsetNavigation { model }
+                if data.drawer_open {
+                    div {
+                        class: "drawer-backdrop",
+                        aria_hidden: "true",
+                        onclick: move |_| close_drawer(model),
+                    }
+                    SessionDrawer { model, connection: connection.to_owned() }
+                }
             }
             if !data.confirmation.is_null() {
                 Confirm { model }
@@ -237,54 +254,28 @@ fn connection_label(data: &Model, paired: bool) -> &'static str {
     }
 }
 
-fn open_sheet(mut model: Signal<Model>) {
-    model.write().views = true;
-    restore_scroll(remember_scroll(), "sidebar-sheet-close");
+fn open_drawer(mut model: Signal<Model>) {
+    model.write().drawer_open = true;
+    restore_scroll(remember_scroll(), "session-drawer-close");
 }
 
-fn close_sheet(mut model: Signal<Model>) {
-    model.write().views = false;
-    restore_scroll(remember_scroll(), "sidebar-sheet-toggle");
+fn close_drawer(mut model: Signal<Model>) {
+    model.write().drawer_open = false;
+    restore_scroll(remember_scroll(), "handset-menu");
 }
 
 #[component]
-fn FeatureSidebar(mut model: Signal<Model>, connection: String) -> Element {
+fn FeatureSidebar(mut model: Signal<Model>) -> Element {
     let data = model.read();
     let collapsed = data.sidebar_collapsed;
-    let sheet_open = data.views;
     let session_count = rows(&data.snapshot["sessions"]).len();
     let review_count = rows(&data.snapshot["reviews"]).len();
-    let active_sessions = rows(&data.snapshot["sessions"]).to_vec();
-    let active_detail_id = data.detail["target"]["id"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-
-    let mut classes = String::from("feature-sidebar");
-    if collapsed {
-        classes.push_str(" is-collapsed");
-    }
-    if sheet_open {
-        classes.push_str(" is-sheet-open");
-    }
-
     rsx! {
         aside {
             id: "workspace-sidebar",
-            class: "{classes}",
-            role: if sheet_open { "dialog" } else { "complementary" },
-            aria_modal: sheet_open.then_some("true"),
+            class: if collapsed { "feature-sidebar is-collapsed" } else { "feature-sidebar" },
             aria_label: "Workspace navigation",
-            onkeydown: move |event| {
-                if event.key() == Key::Escape && model.read().views {
-                    close_sheet(model);
-                }
-            },
             div { class: "sidebar-head",
-                div { class: "sidebar-sheet-brand",
-                    MonstMark {}
-                    span { "Monst" }
-                }
                 button {
                     id: "sidebar-collapse-btn",
                     class: "sidebar-collapse-btn",
@@ -300,28 +291,6 @@ fn FeatureSidebar(mut model: Signal<Model>, connection: String) -> Element {
                     IconSidebarToggle { collapsed }
                     span { class: "sidebar-label", "Sidebar" }
                 }
-                button {
-                    id: "sidebar-sheet-close",
-                    class: "sidebar-sheet-close",
-                    r#type: "button",
-                    aria_label: "Close navigation",
-                    onclick: move |_| close_sheet(model),
-                    "Close"
-                }
-            }
-            div { class: "sidebar-sheet-status",
-                span {
-                    class: if data.online { "connection is-live" } else { "connection" },
-                    role: "status",
-                    "{connection}"
-                }
-                RefreshButton { model }
-            }
-            if sheet_open {
-                div { class: "sidebar-section sidebar-project",
-                    span { class: "sidebar-heading", "Project" }
-                    ProjectPicker { model, id_suffix: "sidebar" }
-                }
             }
             nav { class: "sidebar-nav", aria_label: "Workspace destinations",
                 NavItem {
@@ -329,55 +298,167 @@ fn FeatureSidebar(mut model: Signal<Model>, connection: String) -> Element {
                     page: Page::Work,
                     label: "Live work",
                     count: Some(session_count),
-                    collapsed: collapsed && !sheet_open,
+                    collapsed,
                 }
                 NavItem {
                     model,
                     page: Page::Review,
                     label: "Needs review",
                     count: Some(review_count),
-                    collapsed: collapsed && !sheet_open,
+                    collapsed,
                 }
                 NavItem {
                     model,
                     page: Page::Devices,
                     label: "Devices",
                     count: None,
-                    collapsed: collapsed && !sheet_open,
+                    collapsed,
                 }
             }
-            if (!collapsed || sheet_open) && !active_sessions.is_empty() {
+            if !collapsed && session_count > 0 {
                 div { class: "sidebar-section sidebar-sessions",
                     span { class: "sidebar-heading", "Sessions" }
-                    ul { class: "sidebar-session-list",
-                        for item in active_sessions {
-                            {
-                                let item_id = text(&item, "id").to_owned();
-                                let item_label = text(&item, "label").to_owned();
-                                let item_status = text(&item, "status").to_owned();
-                                let is_current = active_detail_id == item_id;
-                                let dot_class = status_dot_class(&item_status);
-                                let opening = item.clone();
-                                rsx! {
-                                    li { key: "{item_id}",
-                                        button {
-                                            class: if is_current { "sidebar-session-btn is-current" } else { "sidebar-session-btn" },
-                                            r#type: "button",
-                                            aria_current: if is_current { "true" } else { "false" },
-                                            onclick: move |_| {
-                                                let mut state = model.write();
-                                                state.page = Page::Work;
-                                                state.views = false;
-                                                drop(state);
-                                                open(model, "session", &opening);
-                                            },
-                                            span { class: "{dot_class}", aria_hidden: "true" }
-                                            span { class: "sidebar-session-text",
-                                                span { class: "sidebar-session-title", "{item_label}" }
-                                                span { class: "sidebar-session-meta", "{item_status}" }
+                    SidebarSessions { model }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn HandsetNavigation(model: Signal<Model>) -> Element {
+    let drawer_open = model.read().drawer_open;
+    rsx! {
+        nav { class: "handset-destinations", aria_label: "Handset destinations", inert: drawer_open.then_some(""),
+            NavItem { model, page: Page::Work, label: "Live work", handset: true }
+            NavItem { model, page: Page::Review, label: "Needs review", handset: true }
+            NavItem { model, page: Page::Devices, label: "Devices", handset: true }
+            button {
+                id: "handset-menu",
+                class: "nav-item",
+                r#type: "button",
+                aria_haspopup: "dialog",
+                aria_expanded: "{drawer_open}",
+                aria_controls: drawer_open.then_some("session-drawer"),
+                onclick: move |_| open_drawer(model),
+                IconMenu {}
+                span { "Menu" }
+            }
+        }
+    }
+}
+
+#[component]
+fn SessionDrawer(model: Signal<Model>, connection: String) -> Element {
+    let data = model.read();
+    let mut project_collapsed = use_signal(|| false);
+    let projects = workspace_projects(&data);
+    rsx! {
+        section {
+            id: "session-drawer",
+            class: "session-drawer",
+            role: "dialog",
+            aria_modal: "true",
+            aria_labelledby: "session-drawer-heading",
+            header { class: "session-drawer-head",
+                h2 { id: "session-drawer-heading", "Sessions" }
+                button {
+                    id: "session-drawer-close",
+                    r#type: "button",
+                    aria_label: "Close menu",
+                    onclick: move |_| close_drawer(model),
+                    "Close"
+                }
+            }
+            div { class: "session-drawer-body",
+                div { class: "session-drawer-status",
+                    span {
+                        class: if data.online { "connection is-live" } else { "connection" },
+                        role: "status",
+                        "{connection}"
+                    }
+                    RefreshButton { model }
+                }
+                if projects.is_empty() {
+                    p { class: "empty", "No confirmed project view is available." }
+                }
+                for project in projects.iter() {
+                    {
+                        let key = text(project, "id").to_owned();
+                        let label = text(project, "label");
+                        let current = key == data.selected;
+                        let expanded = current && !project_collapsed();
+                        let group_id = format!("drawer-project-{key}");
+                        rsx! {
+                            section { class: "drawer-project", key: "{key}",
+                                h3 {
+                                    button {
+                                        class: "project-toggle",
+                                        r#type: "button",
+                                        aria_expanded: "{expanded}",
+                                        aria_controls: "{group_id}",
+                                        disabled: !current && (!data.online || data.loading),
+                                        onclick: move |_| {
+                                            project_collapsed.set(expanded);
+                                            if !current {
+                                                choose_project(model, key.clone());
                                             }
+                                        },
+                                        span { class: "project-chevron", aria_hidden: "true", if expanded { "▾" } else { "▸" } }
+                                        span { "{label}" }
+                                    }
+                                }
+                                div { id: "{group_id}", hidden: !expanded,
+                                    if expanded {
+                                        if data.loading && data.snapshot.is_null() {
+                                            p { class: "empty", role: "status", "Loading sessions" }
+                                        } else if rows(&data.snapshot["sessions"]).is_empty() {
+                                            p { class: "empty", "No sessions in this project." }
+                                        } else {
+                                            SidebarSessions { model, handset: true }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn SidebarSessions(mut model: Signal<Model>, #[props(default)] handset: bool) -> Element {
+    let data = model.read();
+    let active_detail_id = text(&data.detail["target"], "id");
+    rsx! {
+        ul { class: "sidebar-session-list",
+            for item in rows(&data.snapshot["sessions"]) {
+                {
+                    let item_id = text(item, "id");
+                    let item_label = text(item, "label");
+                    let item_status = text(item, "status");
+                    let is_current = active_detail_id == item_id;
+                    let dot_class = status_dot_class(item_status);
+                    let opening = item.clone();
+                    rsx! {
+                        li { key: "{item_id}",
+                            button {
+                                class: if is_current { "sidebar-session-btn is-current" } else { "sidebar-session-btn" },
+                                r#type: "button",
+                                aria_current: if is_current { "true" } else { "false" },
+                                onclick: move |_| {
+                                    model.write().page = Page::Work;
+                                    if handset {
+                                        close_drawer(model);
+                                    }
+                                    open(model, "session", &opening, handset.then_some("handset-menu"));
+                                },
+                                span { class: "{dot_class}", aria_hidden: "true" }
+                                span { class: "sidebar-session-text",
+                                    span { class: "sidebar-session-title", "{item_label}" }
+                                    span { class: "sidebar-session-meta", "{item_status}" }
                                 }
                             }
                         }
@@ -445,19 +526,13 @@ fn ProjectPicker(model: Signal<Model>, id_suffix: &'static str) -> Element {
 #[component]
 fn ProjectGroups(mut model: Signal<Model>) -> Element {
     let data = model.read();
-    let fallback;
-    let mut projects = rows(&data.projects);
-    if projects.is_empty() && !data.snapshot.is_null() {
-        fallback =
-            [json!({"id":data.snapshot["project_id"],"label":data.snapshot["project_label"]})];
-        projects = &fallback;
-    }
+    let projects = workspace_projects(&data);
     rsx! {
         section { class: "project-groups", aria_label: "Projects",
             if projects.is_empty() {
                 p { class: "empty", "No confirmed project view is available." }
             }
-            for project in projects {
+            for project in projects.iter() {
                 {
                     let key = text(project, "id").to_owned();
                     let label = text(project, "label");
@@ -493,10 +568,20 @@ fn ProjectGroups(mut model: Signal<Model>) -> Element {
     }
 }
 
+fn workspace_projects(data: &Model) -> Cow<'_, [Value]> {
+    let projects = rows(&data.projects);
+    if projects.is_empty() && !data.snapshot.is_null() {
+        Cow::Owned(vec![
+            json!({"id":data.snapshot["project_id"],"label":data.snapshot["project_label"]}),
+        ])
+    } else {
+        Cow::Borrowed(projects)
+    }
+}
+
 fn choose_project(mut model: Signal<Model>, project: String) {
     let mut data = model.write();
     data.project_collapsed = false;
-    data.views = false;
     data.detail = Value::Null;
     if data.selected != project {
         data.selected = project;
@@ -512,7 +597,8 @@ fn NavItem(
     page: Page,
     label: &'static str,
     count: Option<usize>,
-    collapsed: bool,
+    #[props(default)] collapsed: bool,
+    #[props(default)] handset: bool,
 ) -> Element {
     let selected = model.read().page == page;
     rsx! {
@@ -525,9 +611,11 @@ fn NavItem(
             onclick: move |_| {
                 let mut data = model.write();
                 data.page = page;
-                data.views = false;
                 data.detail = Value::Null;
                 drop(data);
+                if handset {
+                    restore_scroll(0.0, "workspace-heading");
+                }
                 if page == Page::Devices {
                     spawn(load_devices(model));
                 }
@@ -679,7 +767,7 @@ fn Work(mut model: Signal<Model>) -> Element {
                                     id: "item-{task_id}",
                                     class: "ready-link",
                                     r#type: "button",
-                                    onclick: move |_| open(model, "task", &opening),
+                                    onclick: move |_| open(model, "task", &opening, None),
                                     span { class: "ready-title", "{text(&item,\"label\")}" }
                                     code { "{task_id}" }
                                 }
@@ -730,7 +818,7 @@ fn Work(mut model: Signal<Model>) -> Element {
                                     id: "item-{text(&item, \"id\")}",
                                     class: "graph-node",
                                     r#type: "button",
-                                    onclick: move |_| open(model, "session", &item),
+                                    onclick: move |_| open(model, "session", &item, None),
                                     span { class: "graph-node-label", "{text(&item,\"label\")}" }
                                     span { class: "{tag_class(&node_status)}", "{node_status}" }
                                 }
@@ -763,7 +851,7 @@ fn Work(mut model: Signal<Model>) -> Element {
                                     id: "item-{identifier}",
                                     class: "work-link",
                                     r#type: "button",
-                                    onclick: move |_| open(model, if review { "review" } else { "session" }, &opening),
+                                    onclick: move |_| open(model, if review { "review" } else { "session" }, &opening, None),
                                     span { class: "work-link-title",
                                         span { class: "{dot_class}", aria_hidden: "true" }
                                         strong { "{text(&item,\"label\")}" }
@@ -1088,7 +1176,7 @@ fn DetailInspector(model: Signal<Model>, confirmed: Option<String>, connection: 
 
     let is_open = *context_open.read();
     rsx! {
-        aside { class: "context-inspector", aria_label: "Item metadata", inert: data.views.then_some(""),
+        aside { class: "context-inspector", aria_label: "Item metadata", inert: data.drawer_open.then_some(""),
             details { class: "context-disclosure", open: is_open,
                 summary {
                     class: "context-summary",
@@ -1126,7 +1214,7 @@ fn DetailInspector(model: Signal<Model>, confirmed: Option<String>, connection: 
                                             button {
                                                 class: "inspector-link-btn",
                                                 r#type: "button",
-                                                onclick: move |_| open(model, "session", &peer),
+                                                onclick: move |_| open(model, "session", &peer, None),
                                                 span { "{peer_label}" }
                                                 span { class: "muted", "{peer_status}" }
                                             }
@@ -1574,15 +1662,22 @@ async fn pair(model: Signal<Model>, code: String, label: String, expected: Strin
     }
 }
 
-fn open(mut model: Signal<Model>, kind: &str, item: &Value) {
+fn open(mut model: Signal<Model>, kind: &str, item: &Value, return_focus: Option<&str>) {
     let target = item["id"].clone();
-    model.write().detail_return = Some((remember_scroll(), format!("item-{}", text(item, "id"))));
-    let project = model.read().selected.clone();
+    let focus = return_focus.map_or_else(|| format!("item-{}", text(item, "id")), str::to_owned);
+    model.write().detail_return = Some((remember_scroll(), focus));
+    let (project, page) = {
+        let state = model.read();
+        (state.selected.clone(), state.page)
+    };
     let request_frame =
         json!({"op":"detail","project_id":project,"target":{"kind":kind,"id":target}});
-    spawn(async move {
+    spawn_forever(async move {
         match request(request_frame).await {
             Ok(value) => {
+                if model.read().selected != project || model.read().page != page {
+                    return;
+                }
                 model.write().detail = value;
                 restore_scroll(0.0, "detail-heading");
             }

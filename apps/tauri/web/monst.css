@@ -146,14 +146,6 @@ code { font: .82rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; ove
   max-width: min(32vw, 17rem);
   background: var(--canvas);
 }
-.sheet-toggle {
-  display: none;
-  background: transparent;
-  border-color: transparent;
-  padding: .25rem .48rem;
-}
-.sheet-toggle-label { font-size: .85rem; }
-
 .connection {
   display: inline-flex;
   align-items: center;
@@ -199,8 +191,6 @@ code { font: .82rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; ove
   justify-content: flex-end;
   gap: .4rem;
 }
-.sidebar-sheet-brand, .sidebar-sheet-close, .sidebar-sheet-status { display: none; }
-
 .sidebar-collapse-btn {
   width: 100%;
   justify-content: flex-start;
@@ -225,9 +215,6 @@ code { font: .82rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; ove
   text-transform: uppercase;
   color: var(--muted);
 }
-.sidebar-project .project-select { display: block; width: 100%; }
-.sidebar-project .project-select select { width: 100%; background: var(--panel); }
-
 .sidebar-nav {
   display: flex;
   flex-direction: column;
@@ -955,74 +942,126 @@ code { font: .82rem/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace; ove
   z-index: 50;
 }
 
-/* Tablet & Handset: focused left sheet instead of persistent rail or bottom tabs */
+.handset-destinations, .drawer-backdrop, .session-drawer, .handset-status { display: none; }
+
+/* Tablet and handset */
 @media (max-width: 1023px) {
+  :root {
+    --handset-nav-height: calc(3.95rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--handset-nav-height);
+  }
   .app-shell.paired,
   .app-shell.paired.sidebar-collapsed,
   .app-shell.paired.has-detail {
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   }
-  .topbar-project { display: none; }
+  .app-shell.paired.workspace-ready {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    padding-bottom: var(--handset-nav-height);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .workspace-ready .app-topbar, .feature-sidebar, .desktop-workspace-scope { display: none; }
   .workspace-main { grid-column: 1; padding: .75rem .72rem 1rem; }
   .context-inspector { grid-column: 1; padding: 0 .72rem 1.2rem; }
-  .sheet-toggle { display: inline-flex; min-height: 44px; min-width: 44px; }
-  .feature-sidebar { display: none; }
-  .sheet-backdrop {
+  .composer-tray { bottom: calc(var(--handset-nav-height) + .25rem); }
+  .handset-status { display: block; }
+  .handset-destinations {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 12;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    gap: .25rem;
+    min-height: var(--handset-nav-height);
+    padding: .25rem max(.45rem, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(.45rem, env(safe-area-inset-left, 0px));
+    background: var(--rail);
+    border-top: 1px solid var(--line-strong);
+  }
+  .handset-destinations .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    gap: .15rem;
+    padding: .2rem .12rem;
+    font-size: .76rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+  html:has(.session-drawer) { overflow: hidden; }
+  .drawer-backdrop {
+    display: block;
     position: fixed;
     inset: 0;
     z-index: 25;
-    background: rgb(8 11 9 / 74%);
+    background: rgb(8 11 9 / 68%);
   }
-  .feature-sidebar.is-sheet-open {
-    display: flex;
+  .session-drawer {
     position: fixed;
-    inset: 0 auto 0 0;
-    top: 0;
-    height: 100dvh;
-    width: min(86vw, 20.5rem);
+    inset: auto 0 0;
     z-index: 30;
-    padding: .75rem .72rem calc(.9rem + env(safe-area-inset-bottom));
-    box-shadow: 0 18px 48px rgb(0 0 0 / 62%);
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 36rem);
+    height: calc(100dvh - max(2.75rem, env(safe-area-inset-top, 0px)));
+    margin-inline: auto;
+    overflow: hidden;
+    background: var(--rail);
+    border: 1px solid var(--line-strong);
+    border-radius: .9rem .9rem 0 0;
+    box-shadow: 0 -16px 45px rgb(0 0 0 / 46%);
   }
-  .feature-sidebar.is-sheet-open .sidebar-head {
+  .session-drawer-head {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    padding-bottom: .5rem;
+    flex-shrink: 0;
+    padding: .55rem .85rem;
     border-bottom: 1px solid var(--line);
   }
-  .feature-sidebar.is-sheet-open .sidebar-sheet-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: .45rem;
-    font-weight: 740;
+  .session-drawer-head h2 { font-size: 1.18rem; }
+  .session-drawer-body {
+    display: grid;
+    align-content: start;
+    gap: .55rem;
+    padding: .7rem .85rem calc(.85rem + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
-  .feature-sidebar.is-sheet-open .sidebar-collapse-btn { display: none; }
-  .feature-sidebar.is-sheet-open .sidebar-sheet-close {
-    display: inline-flex;
-    min-height: 44px;
-    background: var(--panel);
-  }
-  .feature-sidebar.is-sheet-open .sidebar-sheet-status {
+  .session-drawer button { min-height: 44px; }
+  .session-drawer-status {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: .5rem;
-    padding: .5rem .55rem;
+    padding: .32rem .48rem .32rem .65rem;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: .45rem;
   }
+  .session-drawer-status .connection { max-width: none; white-space: normal; }
+  .drawer-project {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: var(--panel);
+  }
+  .drawer-project .project-toggle { border-radius: .45rem .45rem 0 0; }
+  .drawer-project .sidebar-session-list { padding: .28rem .4rem; }
+  .drawer-project .sidebar-session-title { white-space: normal; overflow-wrap: anywhere; }
+  .drawer-project .empty { margin: .6rem .75rem; }
 }
 
 @media (max-width: 799px) {
   button, input, select, textarea, .context-summary { min-height: 44px; }
   .app-topbar { height: auto; min-height: 52px; padding: .28rem .55rem; }
-  .sheet-toggle-label { display: none; }
   .workspace-main { padding: .6rem .55rem .85rem; }
   .context-inspector { padding: 0 .55rem 1.1rem; }
   .project-group.expanded { min-block-size: calc(100dvh - 10.5rem); }
   .work-row, .device-row { padding: .35rem .48rem; flex-wrap: wrap; }
   .toggle { min-height: 44px; }
-  .composer-tray { bottom: .25rem; padding: .68rem; }
+  .composer-tray { padding: .68rem; }
 }
 
 @media (max-width: 420px) {

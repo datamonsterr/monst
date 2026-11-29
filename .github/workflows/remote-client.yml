@@ -42,14 +42,17 @@ jobs:
           cargo clippy --locked --manifest-path apps/tauri/Cargo.toml \
             --target wasm32-unknown-unknown -- -D warnings
           apps/tauri/build-web.sh
-      - name: Install the Chromium test runner
+      - name: Prepare Chromium and WCAG rules
         run: |
           npm install --prefix "$RUNNER_TEMP/monst-playwright" playwright@1.61.0
           node "$RUNNER_TEMP/monst-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+          npm pack --silent --pack-destination "$RUNNER_TEMP" axe-core@4.11.1
+          tar -xOf "$RUNNER_TEMP/axe-core-4.11.1.tgz" package/axe.min.js > "$RUNNER_TEMP/axe.min.js"
       - name: Test and capture synthetic fixtures
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/monst-playwright/node_modules/playwright/index.mjs
           MONST_PREVIEW_CAPTURE: ${{ runner.temp }}/monst-e8-captures
+          AXE_SCRIPT: ${{ runner.temp }}/axe.min.js
         run: |
           python3 -m http.server 4178 --bind 127.0.0.1 --directory apps/tauri/dist &
           preview_pid=$!
