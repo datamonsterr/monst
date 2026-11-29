@@ -78,12 +78,29 @@ class CiWorkflowContractTests(unittest.TestCase):
             self.assertIn(f"./scripts/ci.sh {lane}", text, f"Missing CI lane invocation: {lane}")
 
     def test_codex_review_waits_for_ci_and_requires_an_explicit_same_repo_opt_in(self):
-        review = CI_WORKFLOW.read_text(encoding="utf-8").split("\n  codex-review:\n", 1)
-        self.assertEqual(len(review), 2)
-        self.assertIn("needs: [lint-and-build, test-and-coverage, policy-and-api, openspec, fuzz]", review[1])
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", review[1])
-        self.assertIn("vars.MONST_CODEX_REVIEW == 'true'", review[1])
-        self.assertIn("vars.MONST_CODEX_APPROVALS == 'true'", review[1])
+        ci = CI_WORKFLOW.read_text(encoding="utf-8")
+        review = (WORKFLOWS_DIR / "codex-review.yml").read_text(encoding="utf-8")
+        self.assertNotIn("codex-review.yml", ci)
+        self.assertNotIn("OPENAI_API_KEY", ci)
+        self.assertNotIn("pull-requests: write", ci)
+        self.assertRegex(review, r"(?m)^  workflow_run:\n    workflows: \[CI\]\n    types: \[completed\]")
+        model_job, publisher_job = review.split("\n  publish:\n", 1)
+        self.assertIn("github.event.workflow_run.event == 'pull_request'", model_job)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", model_job)
+        self.assertIn("vars.MONST_CODEX_REVIEW == 'true'", model_job)
+        self.assertIn("vars.MONST_CODEX_APPROVALS == 'true'", publisher_job)
+        self.assertNotIn("pull-requests: write", model_job)
+        self.assertIn("pull-requests: write", publisher_job)
+        for job in (model_job, publisher_job):
+            self.assertRegex(job, r"ref: \$\{\{ github\.sha \}\}\n +path: trusted\n")
+            self.assertEqual(job.count("actions/checkout@"), 1)
+            self.assertIn("persist-credentials: false", job)
+        self.assertIn("working-directory: ${{ github.workspace }}/trusted", model_job)
+        self.assertIn("output-schema-file: ${{ github.workspace }}/trusted/.github/codex/review.schema.json", model_job)
+        self.assertIn("permission-profile: ':read-only'", model_job)
+        self.assertIn("safety-strategy: drop-sudo", model_job)
+        for ref in re.findall(r"(?m)^\s*-?\s*uses:\s*([^\s#]+)", review):
+            self.assertRegex(ref, r"^[^/]+/[^@]+@[0-9a-f]{40}$")
 
 
 if __name__ == "__main__":
