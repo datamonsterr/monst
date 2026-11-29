@@ -31,8 +31,8 @@ typed session controls. The [extension transport
 tests](../../../crates/monst-plugin-host/tests/transports.rs) and [WASI component
 tests](../../../crates/monst-plugin-host/tests/component.rs) cover the host boundary.
 The [Live work browser gate](../../../tests/e5/check.py) covers the desktop and handset
-shell, command controls, and reconnect behavior. The [desktop session
-capture](../../../docs/screenshots/e5/work-session.png) shows the deterministic worker's
-checkpoint and account handoff.
+shell, command controls, and reconnect behavior. The [E5 browser evidence](../../../docs/ui-evidence/e5.md)
+shows the deterministic worker's checkpoint and account handoff, the handset
+bottom bar, and the project-grouped session drawer.
 
 The live Claude self-build and account-failover gate remains open.

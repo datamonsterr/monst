@@ -84,6 +84,18 @@ if (menu instanceof HTMLDialogElement && menuButton instanceof HTMLButtonElement
         menuButton.setAttribute("aria-expanded", "false");
         if (handset.matches) menuButton.focus();
     });
+    menu.addEventListener("keydown", (event) => {
+        if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
+        const tabbable = [...menu.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex]")]
+            .filter((element) => element.tabIndex >= 0 &&
+                !element.matches(":disabled") &&
+                (element.checkVisibility?.({ visibilityProperty: true }) ?? element.getClientRects().length > 0));
+        const edge = event.shiftKey ? tabbable[0] : tabbable.at(-1);
+        if (!edge || document.activeElement !== edge) return;
+        event.preventDefault();
+        const next = event.shiftKey ? tabbable.at(-1) : tabbable[0];
+        next.focus();
+    });
 }
 
 handset.addEventListener("change", () => {

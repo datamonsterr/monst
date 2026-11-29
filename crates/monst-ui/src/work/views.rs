@@ -29,7 +29,6 @@ pub(super) fn WorkRail(
     live_view: Option<WorkView>,
 ) -> Element {
     let project_id = &data.project_id;
-    let runs: Vec<_> = data.snapshot.runs.iter().rev().collect();
     let unstarted_tasks: Vec<_> = data
         .snapshot
         .tasks
@@ -40,21 +39,7 @@ pub(super) fn WorkRail(
     rsx! {
         div { class: "work-rail-section",
             h2 { class: "work-rail-title", "Fleet sessions" }
-            if runs.is_empty() {
-                p { class: "outline-empty", "No staged runs yet." }
-            } else {
-                ul { class: "work-thread-list",
-                    for run in runs {
-                        WorkRailRunRow {
-                            key: "{run.run}",
-                            project_id: project_id.clone(),
-                            run: (*run).clone(),
-                            active: active_run.as_deref() == Some(run.run.as_str()),
-                            live_view,
-                        }
-                    }
-                }
-            }
+            {run_list(project_id, &data.snapshot.runs, active_run.as_deref(), live_view)}
         }
         if !unstarted_tasks.is_empty() {
             div { class: "work-rail-section",
@@ -74,6 +59,48 @@ pub(super) fn WorkRail(
             }
         }
         WorkRailAccounts { data: data.clone() }
+    }
+}
+
+pub(crate) fn project_sessions(
+    project_name: &str,
+    project_id: &str,
+    runs: &[SessionRun],
+    active_run: Option<&str>,
+    live_view: Option<WorkView>,
+) -> Element {
+    rsx! {
+        section {
+            h2 { "Sessions" }
+            details { class: "project-session-group", aria_label: "{project_name}", open: true,
+                summary { "{project_name}" }
+                {run_list(project_id, runs, active_run, live_view)}
+            }
+        }
+    }
+}
+
+fn run_list(
+    project_id: &str,
+    runs: &[SessionRun],
+    active_run: Option<&str>,
+    live_view: Option<WorkView>,
+) -> Element {
+    if runs.is_empty() {
+        return rsx! { p { class: "outline-empty", "No staged runs yet." } };
+    }
+    rsx! {
+        ul { class: "work-thread-list",
+            for run in runs.iter().rev() {
+                WorkRailRunRow {
+                    key: "{run.run}",
+                    project_id: project_id.to_owned(),
+                    run: run.clone(),
+                    active: active_run == Some(run.run.as_str()),
+                    live_view,
+                }
+            }
+        }
     }
 }
 
