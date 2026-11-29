@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+project=$(git rev-parse --show-toplevel)
+exec "$project/scripts/monstd-local.sh" trace validate-message "$1"

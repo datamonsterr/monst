@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 monst-store = { path = "../crates/monst-store" }
+monst-trace = { path = "../crates/monst-trace" }
 
 [workspace]
 members = ["."]
@@ -17,6 +18,13 @@ members = ["."]
 [[bin]]
 name = "spec_parser"
 path = "fuzz_targets/spec_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spec_trailers"
+path = "fuzz_targets/spec_trailers.rs"
 test = false
 doc = false
 bench = false

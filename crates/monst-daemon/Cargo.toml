@@ -11,3 +11,15 @@ workspace = true
 [[bin]]
 name = "monstd"
 path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
+clap = { version = "4", features = ["derive"] }
+monst-mcp = { path = "../monst-mcp" }
+monst-proto = { path = "../monst-proto" }
+monst-store = { path = "../monst-store" }
+monst-trace = { path = "../monst-trace" }
+monst-ui = { path = "../monst-ui" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
